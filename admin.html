@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0b5ed7">
+<title>Painel Administrativo - Central de Serviços Potengi</title>
+<style>
+body{font-size:14px;font-family:Arial,sans-serif;margin:0;background:#f2f2f2;color:#222;padding-bottom:30px}
+header{background:#0b5ed7;color:#fff;text-align:center;padding:18px 15px}
+header h1{margin:0;font-size:20px}
+header p{margin:6px 0 0}
+main{max-width:700px;margin:auto;padding:12px}
+.card{background:#fff;border-radius:14px;padding:14px;margin:12px 0;box-shadow:0 2px 8px #0002}
+h2{font-size:17px;margin:0 0 8px}
+input,select,button{width:100%;padding:12px;margin:6px 0;border:1px solid #ccc;border-radius:9px;font-size:15px;box-sizing:border-box}
+button{background:#0b5ed7;color:#fff;border:0;font-weight:bold}
+button.verde{background:#25d366}
+button.vermelho{background:#d93025}
+button.cinza{background:#666}
+.tabs{display:flex;gap:6px;overflow-x:auto;margin:10px 0}
+.tabs button{flex:1;min-width:88px;background:#e6eefc;color:#0b5ed7;font-size:13px;padding:10px 4px;margin:0}
+.tabs button.ativo{background:#0b5ed7;color:#fff}
+.resumo{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.resumo div{background:#eef4ff;border-radius:10px;padding:10px;text-align:center}
+.resumo b{display:block;font-size:18px;color:#0b5ed7}
+.item{border-top:1px solid #ddd;padding:10px 0}
+.item small{color:#666}
+.linha{display:flex;gap:6px}
+.linha button{flex:1;font-size:13px;padding:9px 4px}
+.tag{display:inline-block;padding:2px 8px;border-radius:10px;font-size:12px;font-weight:bold}
+.novo,.pendente{background:#fff3cd;color:#7a5b00}
+.aprovado,.concluido{background:#d4edda;color:#155724}
+.recusado,.cancelado{background:#f8d7da;color:#721c24}
+.andamento{background:#d1ecf1;color:#0c5460}
+a.zap{color:#25d366;font-weight:bold;text-decoration:none}
+.msg{text-align:center;color:#666;padding:10px}
+</style>
+</head>
+<body>
+<header><h1>Painel Administrativo</h1><p>Central de Serviços Potengi</p></header>
+<main>
+<div class="card" id="gate">
+  <h2>🔒 Acesso restrito</h2>
+  <input id="senha" type="password" placeholder="Senha do administrador" onkeydown="if(event.key==='Enter')entrar()">
+  <button onclick="entrar()">Entrar</button>
+  <p class="msg" id="gateMsg"></p>
+</div>
+<div id="painel" style="display:none">
+  <div class="card">
+    <div class="resumo" id="resumoBox"></div>
+    <div class="linha"><button class="verde" onclick="carregar()">🔄 Atualizar</button><button class="cinza" onclick="sair()">Sair</button></div>
+  </div>
+  <div class="tabs" id="tabs">
+    <button data-t="pedidos" class="ativo" onclick="aba('pedidos')">Pedidos</button>
+    <button data-t="profissionais" onclick="aba('profissionais')">Profissionais</button>
+    <button data-t="clientes" onclick="aba('clientes')">Clientes</button>
+    <button data-t="avaliacoes" onclick="aba('avaliacoes')">Avaliações</button>
+    <button data-t="financeiro" onclick="aba('financeiro')">Financeiro</button>
+  </div>
+  <div class="card" id="conteudo"></div>
+</div>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+const ADMIN_PASS="290701";
+const SUPA_URL="https://bxdhwbyiwzujctclywvo.supabase.co";
+const SUPA_KEY="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImJ4ZGh3Ynlpd3p1amN0Y2x5d3ZvIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTc3OTQ2OTcsImV4cCI6MjExMzM3MDY5N30.wkNc4cQuCe3Glt0-zG_9Uyx4aMeU7OEbVHH3XXGXk1Y";
+let sb=null;
+try{ if(window.supabase&&window.supabase.createClient){ sb=window.supabase.createClient(SUPA_URL,SUPA_KEY); } }catch(e){}
+let D={pedidos:[],profissionais:[],clientes:[],avaliacoes:[]};
+let atual="pedidos";
+const STATUS_PED=["novo","andamento","concluido","cancelado"];
+const STATUS_LABEL={novo:"Novo",andamento:"Em andamento",concluido:"Concluído",cancelado:"Cancelado"};
+function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
+function money(v){return "R$ "+(Number(v)||0).toFixed(2).replace(".",",")}
+function data(iso){ if(!iso) return ""; const d=new Date(iso); return d.toLocaleDateString("pt-BR")+" "+d.toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"}); }
+function wa(tel){ let t=String(tel||"").replace(/\D/g,""); if(t.length<=11) t="55"+t; return "https://wa.me/"+t; }
+function entrar(){
+  if(senha.value===ADMIN_PASS){ sessionStorage.setItem("cs_admin","1"); abrir(); }
+  else { gateMsg.textContent="Senha incorreta."; }
+}
+function sair(){ sessionStorage.removeItem("cs_admin"); location.reload(); }
+function abrir(){ gate.style.display="none"; painel.style.display="block"; carregar(); }
+async function carregar(){
+  if(!sb){ conteudo.innerHTML='<p class="msg">Não consegui conectar ao banco agora. Tente de novo.</p>'; return; }
+  conteudo.innerHTML='<p class="msg">Carregando...</p>';
+  const [p,pr,c,a]=await Promise.all([
+    sb.from("cs_pedidos").select("*").order("criado_em",{ascending:false}),
+    sb.from("cs_profissionais").select("*").order("criado_em",{ascending:false}),
+    sb.from("cs_clientes").select("*").order("criado_em",{ascending:false}),
+    sb.from("cs_avaliacoes").select("*").order("criado_em",{ascending:false})
+  ]);
+  D.pedidos=p.data||[]; D.profissionais=pr.data||[]; D.clientes=c.data||[]; D.avaliacoes=a.data||[];
+  pintarResumo(); render();
+}
+function pintarResumo(){
+  const concl=D.pedidos.filter(x=>x.status==="concluido");
+  const total=concl.reduce((s,x)=>s+(Number(x.valor)||0),0);
+  const pend=D.profissionais.filter(x=>x.status==="pendente").length;
+  resumoBox.innerHTML=`
+   <div><b>${D.pedidos.length}</b>Pedidos</div>
+   <div><b>${D.clientes.length}</b>Clientes</div>
+   <div><b>${D.profissionais.length}</b>Profissionais${pend?` (${pend} pendente${pend>1?"s":""})`:""}</div>
+   <div><b>${D.avaliacoes.length}</b>Avaliações</div>
+   <div><b>${money(total*0.2)}</b>Comissão 20%</div>
+   <div><b>${money(total*0.8)}</b>Repasse 80%</div>`;
+}
+function aba(t){ atual=t; render(); }
+function render(){
+  document.querySelectorAll("#tabs button").forEach(b=>b.classList.toggle("ativo", b.dataset.t===atual));
+  if(atual==="pedidos") renderPedidos();
+  else if(atual==="profissionais") renderProfissionais();
+  else if(atual==="clientes") renderClientes();
+  else if(atual==="avaliacoes") renderAvaliacoes();
+  else renderFinanceiro();
+}
+function renderPedidos(){
+  if(!D.pedidos.length){ conteudo.innerHTML='<p class="msg">Nenhum pedido ainda.</p>'; return; }
+  conteudo.innerHTML=D.pedidos.map(x=>`<div class="item">
+    <b>${esc(x.servico)}</b> <span class="tag ${esc(x.status)}">${esc(STATUS_LABEL[x.status]||x.status)}</span><br>
+    <small>${data(x.criado_em)}</small><br>
+    Cliente: <b>${esc(x.cliente_nome)}</b><br>
+    ${esc(x.cliente_endereco)} - ${esc(x.cliente_cidade)}<br>
+    <a class="zap" href="${wa(x.cliente_whatsapp)}" target="_blank">WhatsApp: ${esc(x.cliente_whatsapp)}</a><br>
+    ${x.descricao?esc(x.descricao)+"<br>":""}
+    Valor: <b>${x.valor?money(x.valor):"a combinar"}</b>${x.valor?` (central ${money(x.valor*0.2)} | profissional ${money(x.valor*0.8)})`:""}<br>
+    <select onchange="mudarStatus('${x.id}',this.value)">
+      ${STATUS_PED.map(s=>`<option value="${s}" ${x.status===s?"selected":""}>${STATUS_LABEL[s]}</option>`).join("")}
+    </select>
+    <div class="linha"><button class="vermelho" onclick="apagar('cs_pedidos','${x.id}')">Excluir</button></div>
+  </div>`).join("");
+}
+function renderProfissionais(){
+  if(!D.profissionais.length){ conteudo.innerHTML='<p class="msg">Nenhum profissional cadastrado ainda.</p>'; return; }
+  conteudo.innerHTML=D.profissionais.map(x=>`<div class="item">
+    <b>${esc(x.nome)}</b> <span class="tag ${esc(x.status)}">${esc(x.status)}</span><br>
+    <small>${data(x.criado_em)}</small><br>
+    ${esc(x.profissao)} - ${esc(x.cidade)}<br>
+    ${esc(x.endereco)}<br>
+    <a class="zap" href="${wa(x.whatsapp)}" target="_blank">WhatsApp: ${esc(x.whatsapp)}</a><br>
+    ${x.comprovacao?`Comprovação: ${esc(x.comprovacao)}<br>`:""}
+    <div class="linha">
+      ${x.status!=="aprovado"?`<button class="verde" onclick="mudarProf('${x.id}','aprovado')">Aprovar</button>`:""}
+      ${x.status!=="recusado"?`<button class="cinza" onclick="mudarProf('${x.id}','recusado')">Recusar</button>`:""}
+      <button class="vermelho" onclick="apagar('cs_profissionais','${x.id}')">Excluir</button>
+    </div>
+  </div>`).join("");
+}
+function renderClientes(){
+  if(!D.clientes.length){ conteudo.innerHTML='<p class="msg">Nenhum cliente cadastrado ainda.</p>'; return; }
+  conteudo.innerHTML=D.clientes.map(x=>`<div class="item">
+    <b>${esc(x.nome)}</b><br>
+    <small>${data(x.criado_em)}</small><br>
+    ${esc(x.endereco)} - ${esc(x.cidade)}<br>
+    <a class="zap" href="${wa(x.whatsapp)}" target="_blank">WhatsApp: ${esc(x.whatsapp)}</a>
+    <div class="linha"><button class="vermelho" onclick="apagar('cs_clientes','${x.id}')">Excluir</button></div>
+  </div>`).join("");
+}
+function renderAvaliacoes(){
+  if(!D.avaliacoes.length){ conteudo.innerHTML='<p class="msg">Nenhuma avaliação ainda.</p>'; return; }
+  conteudo.innerHTML=D.avaliacoes.map(x=>`<div class="item">
+    <b>${esc(x.profissional)}</b> - ${"⭐".repeat(Number(x.nota)||0)}${"☆".repeat(5-(Number(x.nota)||0))}<br>
+    <small>${data(x.criado_em)}</small><br>
+    ${esc(x.comentario)}
+    <div class="linha"><button class="vermelho" onclick="apagar('cs_avaliacoes','${x.id}')">Excluir</button></div>
+  </div>`).join("");
+}
+function renderFinanceiro(){
+  const concl=D.pedidos.filter(x=>x.status==="concluido");
+  const abertos=D.pedidos.filter(x=>x.status==="novo"||x.status==="andamento");
+  const total=concl.reduce((s,x)=>s+(Number(x.valor)||0),0);
+  const emAberto=abertos.reduce((s,x)=>s+(Number(x.valor)||0),0);
+  const meses={};
+  concl.forEach(x=>{ const d=new Date(x.criado_em); const k=d.toLocaleDateString("pt-BR",{month:"long",year:"numeric"}); meses[k]=(meses[k]||0)+(Number(x.valor)||0); });
+  conteudo.innerHTML=`
+   <h2>💰 Financeiro</h2>
+   <div class="resumo">
+     <div><b>${money(total)}</b>Serviços concluídos</div>
+     <div><b>${money(total*0.2)}</b>Comissão da central (20%)</div>
+     <div><b>${money(total*0.8)}</b>Repasse aos profissionais (80%)</div>
+     <div><b>${money(emAberto)}</b>Em aberto (${abertos.length})</div>
+   </div>
+   ${Object.keys(meses).length?`<h2 style="margin-top:14px">Por mês (concluídos)</h2>`+Object.entries(meses).map(([k,v])=>`<div class="item">${esc(k)}: <b>${money(v)}</b> (central ${money(v*0.2)} | profissional ${money(v*0.8)})</div>`).join(""):""}
+   <p class="msg">A comissão de 20% é calculada sobre os pedidos com status Concluído.</p>`;
+}
+async function mudarStatus(id,status){
+  const r=await sb.from("cs_pedidos").update({status:status}).eq("id",id);
+  if(r.error){ alert("Não consegui salvar: "+r.error.message); return; }
+  const x=D.pedidos.find(p=>p.id===id); if(x) x.status=status;
+  pintarResumo(); render();
+}
+async function mudarProf(id,status){
+  const r=await sb.from("cs_profissionais").update({status:status}).eq("id",id);
+  if(r.error){ alert("Não consegui salvar: "+r.error.message); return; }
+  const x=D.profissionais.find(p=>p.id===id); if(x) x.status=status;
+  pintarResumo(); render();
+}
+async function apagar(tabela,id){
+  if(!confirm("Excluir este registro?")) return;
+  const r=await sb.from(tabela).delete().eq("id",id);
+  if(r.error){ alert("Não consegui excluir: "+r.error.message); return; }
+  D[tabela.replace("cs_","")]=D[tabela.replace("cs_","")].filter(x=>x.id!==id);
+  pintarResumo(); render();
+}
+if(sessionStorage.getItem("cs_admin")==="1") abrir();
+</script>
+</body>
+</html>
