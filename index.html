@@ -114,12 +114,24 @@ button.azul{background:#0b5ed7;color:#fff;border:0;font-weight:bold}
 <button class="enviar" onclick="avaliar()">Enviar avaliação pra central</button>
 </div>
 
+<div class="card" id="mensagens">
+<h2>📬 Mensagens da central</h2>
+<div class="aviso">Aqui você vê os avisos da central e pode responder. Entre com o seu WhatsApp de profissional.</div>
+<input id="whatsMsg" placeholder="Seu WhatsApp com DDD">
+<button class="azul" onclick="verMensagens()">Ver minhas mensagens</button>
+<div id="listaMensagens"></div>
+<div id="responderBox" style="display:none">
+<textarea id="textoResposta" placeholder="Escreva sua resposta para a central"></textarea>
+<button class="enviar" onclick="responderCentral()">Enviar resposta</button>
+</div>
+</div>
+
 <p class="adminlink"><a href="admin.html">Área do administrador</a></p>
 </main>
 <nav>
 <a href="#inicio">🏠 Início</a><a href="#pedido">📋 Orçamento</a><a href="#meuspedidos">📨 Pedidos</a><a href="#pagar">💳 Pagar</a>
 <a href="#cliente">🙋 Cliente</a><a href="#profissional">👷 Profissional</a>
-<a href="#avaliacao">⭐ Avaliar</a>
+<a href="#avaliacao">⭐ Avaliar</a><a href="#mensagens">📬 Mensagens</a>
 </nav>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdn.jsdelivr.net/npm/qrcode@1.5.3/build/qrcode.min.js"></script>
@@ -330,6 +342,43 @@ function pagarPedido(v){
  document.getElementById("valorPagar").value=v;
  calcularPagar();
  document.getElementById("pagar").scrollIntoView({behavior:"smooth"});
+}
+
+function escHtml(s){return String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
+let profMsg=null;
+async function verMensagens(){
+ const box=document.getElementById("listaMensagens");
+ const w=soDigitos(document.getElementById("whatsMsg").value);
+ if(!w){ alert("Digite seu WhatsApp com DDD"); return; }
+ box.innerHTML='<p class="msg">Carregando...</p>';
+ if(!sb){ box.innerHTML='<p class="msg">Não consegui conectar agora. Tente de novo.</p>'; return; }
+ try{
+  const rp=await sb.from("cs_profissionais").select("id,nome,whatsapp").order("criado_em",{ascending:false});
+  if(rp.error){ box.innerHTML='<p class="msg">Não consegui entrar agora. Tente de novo.</p>'; return; }
+  const p=(rp.data||[]).find(x=>{ const d=soDigitos(x.whatsapp); return d===w || d.endsWith(w) || w.endsWith(d); });
+  if(!p){ box.innerHTML='<p class="msg">Nenhum cadastro de profissional com este WhatsApp. Faça seu cadastro na aba Profissional.</p>'; return; }
+  profMsg=p;
+  const r=await sb.from("cs_mensagens").select("*").order("criado_em",{ascending:true});
+  if(r.error){ box.innerHTML='<p class="msg">Não consegui buscar as mensagens agora.</p>'; return; }
+  const minhas=(r.data||[]).filter(x=>x.profissional_id===null || x.profissional_id===p.id);
+  if(!minhas.length){ box.innerHTML='<p class="msg">Nenhuma mensagem da central ainda.</p>'; }
+  else box.innerHTML='<p class="msg">Olá, '+escHtml(String(p.nome||"").split(" ")[0])+'! Suas mensagens:</p>'+minhas.map(x=>{
+   const d=new Date(x.criado_em);
+   const dt=d.toLocaleDateString("pt-BR")+" "+d.toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"});
+   const central=x.de==="central";
+   return `<div class="prof" style="text-align:${central?"left":"right"}"><b>${central?"📢 Central":"Você"}</b> <small>${dt}</small><br>${escHtml(x.texto)}</div>`;
+  }).join("");
+  document.getElementById("responderBox").style.display="block";
+ }catch(e){ box.innerHTML='<p class="msg">Não consegui buscar as mensagens agora.</p>'; }
+}
+async function responderCentral(){
+ const t=(document.getElementById("textoResposta").value||"").trim();
+ if(!profMsg){ alert("Entre com seu WhatsApp primeiro"); return; }
+ if(!t){ alert("Escreva sua resposta"); return; }
+ const ok=await salvar("cs_mensagens",{de:"profissional",profissional_id:profMsg.id,profissional_nome:profMsg.nome,profissional_whatsapp:profMsg.whatsapp,texto:t});
+ if(!ok){ alert("Não consegui enviar agora. Tente de novo."); return; }
+ document.getElementById("textoResposta").value="";
+ await verMensagens();
 }
 
 async function avaliar(){
