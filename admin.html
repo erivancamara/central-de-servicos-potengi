@@ -141,10 +141,16 @@ function renderPedidos(){
     <div class="linha"><button class="vermelho" onclick="apagar('cs_pedidos','${x.id}')">Excluir</button></div>
   </div>`).join("");
 }
+let filtroProf="todos";
 function renderProfissionais(){
-  if(!D.profissionais.length){ conteudo.innerHTML='<p class="msg">Nenhum profissional cadastrado ainda.</p>'; return; }
-  conteudo.innerHTML=D.profissionais.map(x=>`<div class="item">
-    <b>${esc(x.nome)}</b> <span class="tag ${esc(x.status)}">${esc(x.status)}</span><br>
+  const filtros=[["todos","Todos"],["pendente","Pendentes"],["aprovado","Aprovados"],["recusado","Recusados"]];
+  const chips=`<div class="linha" style="flex-wrap:wrap">${filtros.map(([k,l])=>`<button class="${filtroProf===k?"":"cinza"}" style="flex:1;min-width:90px;font-size:12px;padding:8px 4px" onclick="filtroProf='${k}';render()">${l}</button>`).join("")}</div>`;
+  const LAB={pendente:"Pendente",aprovado:"Aprovado",recusado:"Recusado"};
+  let lista=D.profissionais;
+  if(filtroProf!=="todos") lista=D.profissionais.filter(x=>x.status===filtroProf);
+  if(!lista.length){ conteudo.innerHTML=chips+'<p class="msg">Nenhum profissional nesta lista.</p>'; return; }
+  conteudo.innerHTML=chips+lista.map(x=>`<div class="item">
+    <b>${esc(x.nome)}</b> <span class="tag ${esc(x.status)}">${esc(LAB[x.status]||x.status)}</span><br>
     <small>${data(x.criado_em)}</small><br>
     ${esc(x.profissao)} - ${esc(x.cidade)}<br>
     ${esc(x.endereco)}<br>
