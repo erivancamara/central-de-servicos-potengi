@@ -315,8 +315,7 @@ async function verMeusPedidos(){
    const d=new Date(x.criado_em);
    const dt=d.toLocaleDateString("pt-BR")+" "+d.toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"});
    return `<div class="prof"><b>${x.servico}</b> - ${STATUS_CLI[x.status]||x.status}<br><small>${dt}</small><br>${x.descricao||""}<br>`+
-    (v>0?`Valor do orçamento: <b>R$ ${v.toFixed(2)}</b><br><button class="enviar" onclick="pagarPedido(${v})">Pagar com Pix</button>`+(x.atestado_em?`<div class="aviso">✅ Serviço atestado por você em ${new Date(x.atestado_em).toLocaleString("pt-BR")}. Pagamento ao profissional autorizado.</div>`:(x.status==="cancelado"?"":`<div class="aviso">Quando o serviço estiver concluído, marque abaixo para atestar a conclusão e autorizar a central a pagar o profissional.</div><button class="verde" onclick="atestarPedido('${x.id}')">Serviço concluído: atestar e autorizar o pagamento</button>`))+`
-        :`<b>Aguardando a central definir o valor.</b>`)+`</div>`;
+    (v>0?`Valor do orçamento: <b>R$ ${v.toFixed(2)}</b><br><button class="enviar" onclick="pagarPedido(${v})">Pagar com Pix</button>`+(x.atestado_em?`<div class="aviso">✅ Serviço atestado por você em ${new Date(x.atestado_em).toLocaleString("pt-BR")}. Pagamento ao profissional autorizado.</div>`:(x.status==="cancelado"?"":`<div class="aviso">Quando o serviço estiver concluído, marque abaixo para atestar a conclusão e autorizar a central a pagar o profissional.</div><button class="verde" onclick="atestarPedido('${x.id}')">Serviço concluído: atestar e autorizar o pagamento</button>`)):`<b>Aguardando a central definir o valor.</b>`)+`</div>`;
   }).join("");
  }catch(e){ box.innerHTML='<p class="msg">Não consegui buscar seus pedidos agora.</p>'; }
 }
