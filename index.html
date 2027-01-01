@@ -306,7 +306,7 @@ async function verMeusPedidos(){
   document.getElementById("enderecoCliente").value=cli.endereco||"";
   document.getElementById("cidadeCliente").value=cli.cidade||"";
   document.getElementById("whatsCliente").value=cli.whatsapp||"";
-  const r=await sb.from("cs_pedidos").select("id,servico,descricao,valor,status,criado_em,cliente_whatsapp").order("criado_em",{ascending:false});
+  const r=await sb.from("cs_pedidos").select("id,servico,descricao,valor,status,criado_em,cliente_whatsapp,atestado_em,autorizado_em").order("criado_em",{ascending:false});
   if(r.error){ box.innerHTML='<p class="msg">Não consegui buscar seus pedidos agora.</p>'; return; }
   const meus=(r.data||[]).filter(x=>{ const d=soDigitos(x.cliente_whatsapp); return d===w || d.endsWith(w) || w.endsWith(d); });
   if(!meus.length){ box.innerHTML='<p class="msg">Nenhum pedido encontrado para este WhatsApp.</p>'; return; }
@@ -315,12 +315,12 @@ async function verMeusPedidos(){
    const d=new Date(x.criado_em);
    const dt=d.toLocaleDateString("pt-BR")+" "+d.toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"});
    return `<div class="prof"><b>${x.servico}</b> - ${STATUS_CLI[x.status]||x.status}<br><small>${dt}</small><br>${x.descricao||""}<br>`+
-    (v>0?`Valor do orçamento: <b>R$ ${v.toFixed(2)}</b><br><button class="enviar" onclick="pagarPedido(${v})">Pagar com Pix</button>`
+    (v>0?`Valor do orçamento: <b>R$ ${v.toFixed(2)}</b><br><button class="enviar" onclick="pagarPedido(${v})">Pagar com Pix</button>`+(x.atestado_em?`<div class="aviso">✅ Serviço atestado por você em ${new Date(x.atestado_em).toLocaleString("pt-BR")}. Pagamento ao profissional autorizado.</div>`:(x.status==="cancelado"?"":`<div class="aviso">Quando o serviço estiver concluído, marque abaixo para atestar a conclusão e autorizar a central a pagar o profissional.</div><button class="verde" onclick="atestarPedido('${x.id}')">Serviço concluído: atestar e autorizar o pagamento</button>`))+`
         :`<b>Aguardando a central definir o valor.</b>`)+`</div>`;
   }).join("");
  }catch(e){ box.innerHTML='<p class="msg">Não consegui buscar seus pedidos agora.</p>'; }
 }
-function pagarPedido(v){
+async function atestarPedido(id){  if(!confirm("Confirmar que o serviço foi concluído e autorizar a central a pagar o profissional?")) return;  const w=soDigitos(document.getElementById("whatsConsulta").value);  const s=document.getElementById("senhaConsulta").value||"";  const r=await sb.rpc("cs_cliente_atestar",{p_pedido:id,p_whatsapp:w,p_senha:s});  if(r.error||r.data!=="ok"){ alert("Não consegui registrar agora. Tente de novo."); return; }  alert("Serviço atestado! A central foi autorizada a pagar o profissional.");  verMeusPedidos(); } function pagarPedido(v){
  document.getElementById("valorPagar").value=v;
  calcularPagar();
  document.getElementById("pagar").scrollIntoView({behavior:"smooth"});
