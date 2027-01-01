@@ -101,9 +101,24 @@ async function salvar(tabela,dados){
  try{ const r=await sb.from(tabela).insert(dados); if(r.error){console.warn(r.error);return false;} return true; }
  catch(e){ console.warn(e); return false; }
 }
-const profissoes=["🧱 Pedreiro","⚡ Eletricista","🔧 Encanador","🎨 Pintor","🚗 Mecânico","🚐 Motorista / Lotação","🏍️ Mototáxi","🚚 Frete","🧹 Diarista","💅 Manicure","✂️ Cabeleireiro","📺 Técnico em Eletrônica","🪑 Montador de Móveis","⭐ Outro"];
-categorias.innerHTML=profissoes.map(p=>`<button class="cat" onclick="escolher('${p}')">${p}</button>`).join("");
-servico.innerHTML=profissao.innerHTML=profissoes.map(p=>`<option>${p}</option>`).join("");
+const PROF_PADRAO=["🧱 Pedreiro","⚡ Eletricista","🔧 Encanador","🎨 Pintor","🚗 Mecânico","🚐 Motorista / Lotação","🏍️ Mototáxi","🚚 Frete","🧹 Diarista","💅 Manicure","✂️ Cabeleireiro","📺 Técnico em Eletrônica","🪑 Montador de Móveis","⭐ Outro"];
+let profissoes=PROF_PADRAO.slice();
+function montarProfissoes(){
+ categorias.innerHTML=profissoes.map((p,i)=>`<button class="cat" onclick="escolherIdx(${i})">${p}</button>`).join("");
+ const s=servico.value, pr=profissao.value;
+ servico.innerHTML=profissao.innerHTML=profissoes.map(p=>`<option>${p}</option>`).join("");
+ if(s&&profissoes.includes(s)) servico.value=s;
+ if(pr&&profissoes.includes(pr)) profissao.value=pr;
+}
+montarProfissoes();
+async function carregarProfissoes(){
+ if(!sb) return;
+ try{
+  const r=await sb.from("cs_profissoes").select("nome").eq("ativo",true).order("ordem",{ascending:true});
+  if(!r.error&&r.data&&r.data.length){ profissoes=r.data.map(x=>x.nome); montarProfissoes(); }
+ }catch(e){}
+}
+function escolherIdx(i){servico.value=profissoes[i];pedido.scrollIntoView({behavior:"smooth"})}
 function escolher(p){servico.value=p;pedido.scrollIntoView({behavior:"smooth"})}
 function verFoto(input,id){let img=document.getElementById(id);img.src=URL.createObjectURL(input.files[0]);img.style.display="block"}
 function zap(t){location.href=(`https://wa.me/${MEU_WHATS}?text=${encodeURIComponent(t)}`)}
@@ -148,7 +163,7 @@ function mostrar(){
 }
 let nota=5;
 function pintarEstrelas(){estrelas.innerHTML=[1,2,3,4,5].map(i=>`<span onclick="nota=${i};pintarEstrelas()">${i<=nota?"⭐":"☆"}</span>`).join("")}
-pintarEstrelas();mostrar();carregarAprovados();
+pintarEstrelas();mostrar();carregarAprovados();carregarProfissoes();
 async function avaliar(){
  await salvar("cs_avaliacoes",{profissional:nomeAvaliado.value.trim(),nota:nota,comentario:comentario.value.trim()});
  zap(`AVALIAÇÃO DO PROFISSIONAL\nProfissional: ${nomeAvaliado.value}\nNota: ${nota} de 5\nComentário: ${comentario.value}`);
