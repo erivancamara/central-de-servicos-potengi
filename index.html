@@ -100,10 +100,7 @@ button.azul{background:#0b5ed7;color:#fff;border:0;font-weight:bold}
 <button class="enviar" onclick="cadastrarProf()">Enviar cadastro pra central</button>
 </div>
 
-<div class="card" id="profissionais">
-<h2>🔎 Profissionais aprovados</h2>
-<input id="busca" placeholder="Buscar profissão ou cidade" oninput="mostrar()">
-<div id="lista"></div>
+
 </div>
 
 <div class="card" id="avaliacao">
@@ -198,7 +195,6 @@ async function pedir(){
  zap(`PEDIDO DE ORÇAMENTO\nServiço: ${servico.value}\nCliente: ${nomeCliente.value}\nEndereço: ${enderecoCliente.value} - ${cidadeCliente.value}\nWhatsApp do cliente: ${whatsCliente.value}\nDescrição: ${descricao.value}\nValor: R$ ${valor.value||"a combinar"}`);
 }
 let profissionais=JSON.parse(localStorage.getItem("profissionais")||"[]");
-let aprovados=[], dbOk=false;
 async function cadastrarProf(){
  if(!nome.value||!endereco.value||!whats.value){alert("Preencha nome, endereço e WhatsApp");return}
  const comp=(document.getElementById("compFile").files[0]||{}).name||"";
@@ -206,26 +202,12 @@ async function cadastrarProf(){
  if(!ok){alert("Não consegui enviar o cadastro agora. Confira a internet e tente de novo.");return}
  alert("Cadastro enviado! A central vai analisar e aprovar.");
  profissionais.push({n:nome.value,p:profissao.value,c:cidade.value});
- localStorage.setItem("profissionais",JSON.stringify(profissionais));mostrar();
+ localStorage.setItem("profissionais",JSON.stringify(profissionais));
  zap(`CADASTRO DE PROFISSIONAL\nNome: ${nome.value}\nProfissão: ${profissao.value}\nEndereço: ${endereco.value}\nCidade: ${cidade.value}\nWhatsApp: ${whats.value}\nVou enviar minha foto e a comprovação da atividade aqui na conversa.`);
-}
-async function carregarAprovados(){
- if(!sb) return;
- try{
-  const r=await sb.from("cs_profissionais").select("nome,profissao,cidade").eq("status","aprovado").order("criado_em",{ascending:false});
-  if(!r.error){ aprovados=(r.data||[]).map(x=>({n:x.nome,p:x.profissao,c:x.cidade})); dbOk=true; mostrar(); }
- }catch(e){}
-}
-function mostrar(){
- let b=busca.value.toLowerCase();
- const fonte=dbOk?aprovados:profissionais;
- lista.innerHTML=fonte.filter(x=>((x.p||"")+(x.c||"")+(x.n||"")).toLowerCase().includes(b))
- .map(x=>`<div class="prof"><b>${x.n}</b><br>${x.p} - ${x.c}<br><button class="enviar" onclick="escolher('${x.p}')">Pedir orçamento pela central</button></div>`).join("")
- ||"<p>Nenhum profissional aprovado ainda.</p>";
 }
 let nota=5;
 function pintarEstrelas(){estrelas.innerHTML=[1,2,3,4,5].map(i=>`<span onclick="nota=${i};pintarEstrelas()">${i<=nota?"⭐":"☆"}</span>`).join("")}
-pintarEstrelas();mostrar();carregarAprovados();carregarProfissoes();
+pintarEstrelas();carregarProfissoes();
 let chavePixCentral="";
 let pedidosPagar=[];
 async function carregarChavePix(){
