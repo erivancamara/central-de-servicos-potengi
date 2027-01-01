@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0b5ed7">
+<title>CENTRAL DE SERVIÇOS POTENGI</title>
+<style>h1{font-size:22px!important}h2{font-size:18px!important}
+body{font-size:14px;font-family:Arial,sans-serif;margin:0;background:#f2f2f2;color:#222;padding-bottom:70px}
+header{background:#0b5ed7;color:#fff;text-align:center;padding:22px 15px}
+header h1{margin:0;font-size:23px}
+main{max-width:600px;margin:auto;padding:15px}
+.card{background:#fff;border-radius:14px;padding:18px;margin:15px 0;box-shadow:0 2px 8px #0002}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.cat{background:#eef4ff;border:0;border-radius:12px;padding:18px 8px;font-size:15px;font-weight:bold}
+input,select,textarea,button{width:100%;padding:14px;margin:7px 0;border:1px solid #ccc;border-radius:9px;font-size:16px;box-sizing:border-box}
+button.enviar{background:#25d366;color:#fff;border:0;font-weight:bold}
+label{font-weight:bold;font-size:14px}
+img.foto{width:90px;height:90px;object-fit:cover;border-radius:50%;display:none;margin:8px auto}
+.prof{border-top:1px solid #ddd;padding:12px 0}
+.estrelas{font-size:28px;text-align:center;cursor:pointer}
+nav{position:fixed;bottom:0;left:0;right:0;background:#fff;display:flex;box-shadow:0 -2px 8px #0003}
+nav a{flex:1;text-align:center;padding:13px 2px;color:#0b5ed7;text-decoration:none;font-weight:bold;font-size:13px}
+.aviso{background:#fff8e1;border-radius:9px;padding:12px;font-size:14px}
+</style>
+</head>
+<body>
+<header><h1>CENTRAL DE SERVIÇOS POTENGI</h1><p>Peça um serviço com segurança pela central</p></header>
+<main>
+
+<div class="card" id="inicio"><h2>O que você precisa?</h2><div class="grid" id="categorias"></div></div>
+
+<div class="card" id="cliente">
+<h2>🙋 Cadastro de cliente</h2>
+<img class="foto" id="fotoClientePreview">
+<label>Sua foto</label><input type="file" accept="image/*" onchange="verFoto(this,'fotoClientePreview')">
+<input id="nomeCliente" placeholder="Nome completo">
+<input id="enderecoCliente" placeholder="Endereço completo">
+<input id="cidadeCliente" placeholder="Cidade">
+<input id="whatsCliente" placeholder="WhatsApp com DDD">
+<button class="enviar" onclick="cadastrarCliente()">Enviar cadastro pra central</button>
+</div>
+
+<div class="card" id="pedido">
+<h2>📋 Pedir orçamento</h2>
+<select id="servico"></select>
+<textarea id="descricao" placeholder="Descreva o serviço"></textarea>
+<label>Valor combinado do serviço (R$)</label>
+<input id="valor" type="number" placeholder="Ex: 100" oninput="calcular()">
+<div class="aviso" id="divisao">O pagamento é feito com a central.<br>Central: 20% | Profissional: 80%</div>
+<button class="enviar" onclick="pedir()">Pedir orçamento pela central</button>
+</div>
+
+<div class="card" id="profissional">
+<h2>👷 Cadastro de profissional</h2>
+<img class="foto" id="fotoProfPreview">
+<label>Sua foto</label><input type="file" accept="image/*" onchange="verFoto(this,'fotoProfPreview')">
+<input id="nome" placeholder="Nome completo">
+<select id="profissao"></select>
+<input id="endereco" placeholder="Endereço completo">
+<input id="cidade" placeholder="Cidade">
+<input id="whats" placeholder="WhatsApp com DDD (só a central vê)">
+<label>Comprovação da atividade (certificado ou foto de trabalho)</label>
+<input type="file" accept="image/*,.pdf">
+<div class="aviso">Depois de enviar, mande sua foto e a comprovação na conversa do WhatsApp da central, pra aprovação.</div>
+<button class="enviar" onclick="cadastrarProf()">Enviar cadastro pra central</button>
+</div>
+
+<div class="card" id="profissionais">
+<h2>🔎 Profissionais aprovados</h2>
+<input id="busca" placeholder="Buscar profissão ou cidade" oninput="mostrar()">
+<div id="lista"></div>
+</div>
+
+<div class="card" id="avaliacao">
+<h2>⭐ Avaliar profissional</h2>
+<input id="nomeAvaliado" placeholder="Nome do profissional">
+<div class="estrelas" id="estrelas"></div>
+<textarea id="comentario" placeholder="Como foi o serviço?"></textarea>
+<button class="enviar" onclick="avaliar()">Enviar avaliação pra central</button>
+</div>
+
+</main>
+<nav>
+<a href="#inicio">🏠 Início</a><a href="#pedido">📋 Orçamento</a>
+<a href="#cliente">🙋 Cliente</a><a href="#profissional">👷 Profissional</a>
+<a href="#avaliacao">⭐ Avaliar</a>
+</nav>
+<script>
+const MEU_WHATS="5584998942555";
+const profissoes=["🧱 Pedreiro","⚡ Eletricista","🔧 Encanador","🎨 Pintor","🚗 Mecânico","🚐 Motorista / Lotação","🏍️ Mototáxi","🚚 Frete","🧹 Diarista","💅 Manicure","✂️ Cabeleireiro","📺 Técnico em Eletrônica","🪑 Montador de Móveis","⭐ Outro"];
+categorias.innerHTML=profissoes.map(p=>`<button class="cat" onclick="escolher('${p}')">${p}</button>`).join("");
+servico.innerHTML=profissao.innerHTML=profissoes.map(p=>`<option>${p}</option>`).join("");
+function escolher(p){servico.value=p;pedido.scrollIntoView({behavior:"smooth"})}
+function verFoto(input,id){let img=document.getElementById(id);img.src=URL.createObjectURL(input.files[0]);img.style.display="block"}
+function zap(t){location.href=(`https://wa.me/${MEU_WHATS}?text=${encodeURIComponent(t)}`)}
+function cadastrarCliente(){
+ if(!nomeCliente.value||!enderecoCliente.value||!whatsCliente.value){alert("Preencha nome, endereço e WhatsApp");return}
+ zap(`CADASTRO DE CLIENTE\nNome: ${nomeCliente.value}\nEndereço: ${enderecoCliente.value}\nCidade: ${cidadeCliente.value}\nWhatsApp: ${whatsCliente.value}\nVou enviar minha foto aqui na conversa.`);
+}
+function calcular(){
+ let v=parseFloat(valor.value)||0;
+ divisao.innerHTML=`Valor do serviço: <b>R$ ${v.toFixed(2)}</b><br>Cliente paga pra central: <b>R$ ${v.toFixed(2)}</b><br>Central (20%): R$ ${(v*0.2).toFixed(2)}<br>Profissional (80%): R$ ${(v*0.8).toFixed(2)}`;
+}
+function pedir(){
+ if(!nomeCliente.value||!whatsCliente.value||!enderecoCliente.value||!cidadeCliente.value){alert('Preencha a aba Cliente');return}
+ zap(`PEDIDO DE ORÇAMENTO\nServiço: ${servico.value}\nCliente: ${nomeCliente.value}\nEndereço: ${enderecoCliente.value} - ${cidadeCliente.value}\nWhatsApp do cliente: ${whatsCliente.value}\nDescrição: ${descricao.value}\nValor: R$ ${valor.value||"a combinar"}`);
+}
+let profissionais=JSON.parse(localStorage.getItem("profissionais")||"[]");
+function cadastrarProf(){
+ if(!nome.value||!endereco.value||!whats.value){alert("Preencha nome, endereço e WhatsApp");return}
+ profissionais.push({n:nome.value,p:profissao.value,c:cidade.value});
+ localStorage.setItem("profissionais",JSON.stringify(profissionais));mostrar();
+ zap(`CADASTRO DE PROFISSIONAL\nNome: ${nome.value}\nProfissão: ${profissao.value}\nEndereço: ${endereco.value}\nCidade: ${cidade.value}\nWhatsApp: ${whats.value}\nVou enviar minha foto e a comprovação da atividade aqui na conversa.`);
+}
+function mostrar(){
+ let b=busca.value.toLowerCase();
+ lista.innerHTML=profissionais.filter(x=>(x.p+x.c+x.n).toLowerCase().includes(b))
+ .map(x=>`<div class="prof"><b>${x.n}</b><br>${x.p} - ${x.c}<br><button class="enviar" onclick="escolher('${x.p}')">Pedir orçamento pela central</button></div>`).join("")
+ ||"<p>Nenhum profissional aprovado ainda.</p>";
+}
+let nota=5;
+function pintarEstrelas(){estrelas.innerHTML=[1,2,3,4,5].map(i=>`<span onclick="nota=${i};pintarEstrelas()">${i<=nota?"⭐":"☆"}</span>`).join("")}
+pintarEstrelas();mostrar();
+function avaliar(){zap(`AVALIAÇÃO DO PROFISSIONAL\nProfissional: ${nomeAvaliado.value}\nNota: ${nota} de 5\nComentário: ${comentario.value}`)}
+</script>
+</body>
+</html>
