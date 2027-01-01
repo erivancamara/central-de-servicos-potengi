@@ -56,6 +56,7 @@ a.zap{color:#25d366;font-weight:bold;text-decoration:none}
     <button data-t="profissionais" onclick="aba('profissionais')">Profissionais</button>
     <button data-t="clientes" onclick="aba('clientes')">Clientes</button>
     <button data-t="avaliacoes" onclick="aba('avaliacoes')">Avaliações</button>
+    <button data-t="profissoes" onclick="aba('profissoes')">Profissões</button>
     <button data-t="financeiro" onclick="aba('financeiro')">Financeiro</button>
   </div>
   <div class="card" id="conteudo"></div>
@@ -70,8 +71,10 @@ let sb=null;
 try{ if(window.supabase&&window.supabase.createClient){ sb=window.supabase.createClient(SUPA_URL,SUPA_KEY); } }catch(e){}
 let D={pedidos:[],profissionais:[],clientes:[],avaliacoes:[]};
 let atual="pedidos";
-const STATUS_PED=["novo","andamento","concluido","cancelado"];
-const STATUS_LABEL={novo:"Novo",andamento:"Em andamento",concluido:"Concluído",cancelado:"Cancelado"};
+const STATUS_PED=["novo","andamento","aprovado","concluido","cancelado"];
+const STATUS_LABEL={novo:"Novo",andamento:"Em andamento",aprovado:"Aprovado pelo cliente",concluido:"Concluído",cancelado:"Cancelado"};
+let filtroPed="todos";
+let Dprof=[];
 function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
 function money(v){return "R$ "+(Number(v)||0).toFixed(2).replace(".",",")}
 function data(iso){ if(!iso) return ""; const d=new Date(iso); return d.toLocaleDateString("pt-BR")+" "+d.toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"}); }
@@ -85,13 +88,14 @@ function abrir(){ gate.style.display="none"; painel.style.display="block"; carre
 async function carregar(){
   if(!sb){ conteudo.innerHTML='<p class="msg">Não consegui conectar ao banco agora. Tente de novo.</p>'; return; }
   conteudo.innerHTML='<p class="msg">Carregando...</p>';
-  const [p,pr,c,a]=await Promise.all([
+  const [p,pr,c,a,pf]=await Promise.all([
     sb.from("cs_pedidos").select("*").order("criado_em",{ascending:false}),
     sb.from("cs_profissionais").select("*").order("criado_em",{ascending:false}),
     sb.from("cs_clientes").select("*").order("criado_em",{ascending:false}),
-    sb.from("cs_avaliacoes").select("*").order("criado_em",{ascending:false})
+    sb.from("cs_avaliacoes").select("*").order("criado_em",{ascending:false}),
+    sb.from("cs_profissoes").select("*").order("ordem",{ascending:true})
   ]);
-  D.pedidos=p.data||[]; D.profissionais=pr.data||[]; D.clientes=c.data||[]; D.avaliacoes=a.data||[];
+  D.pedidos=p.data||[]; D.profissionais=pr.data||[]; D.clientes=c.data||[]; D.avaliacoes=a.data||[]; Dprof=pf.data||[];
   pintarResumo(); render();
 }
 function pintarResumo(){
@@ -113,11 +117,17 @@ function render(){
   else if(atual==="profissionais") renderProfissionais();
   else if(atual==="clientes") renderClientes();
   else if(atual==="avaliacoes") renderAvaliacoes();
+  else if(atual==="profissoes") renderProfissoes();
   else renderFinanceiro();
 }
 function renderPedidos(){
-  if(!D.pedidos.length){ conteudo.innerHTML='<p class="msg">Nenhum pedido ainda.</p>'; return; }
-  conteudo.innerHTML=D.pedidos.map(x=>`<div class="item">
+  const filtros=[["todos","Todos"],["abertos","Em andamento"],["aprovado","Aprovados"],["concluido","Concluídos"],["cancelado","Cancelados"]];
+  const chips=`<div class="linha" style="flex-wrap:wrap">${filtros.map(([k,l])=>`<button class="${filtroPed===k?"":"cinza"}" style="flex:1;min-width:90px;font-size:12px;padding:8px 4px" onclick="filtroPed='${k}';render()">${l}</button>`).join("")}</div>`;
+  let lista=D.pedidos;
+  if(filtroPed==="abertos") lista=D.pedidos.filter(x=>x.status==="novo"||x.status==="andamento");
+  else if(filtroPed!=="todos") lista=D.pedidos.filter(x=>x.status===filtroPed);
+  if(!lista.length){ conteudo.innerHTML=chips+'<p class="msg">Nenhum pedido nesta lista.</p>'; return; }
+  conteudo.innerHTML=chips+lista.map(x=>`<div class="item">
     <b>${esc(x.servico)}</b> <span class="tag ${esc(x.status)}">${esc(STATUS_LABEL[x.status]||x.status)}</span><br>
     <small>${data(x.criado_em)}</small><br>
     Cliente: <b>${esc(x.cliente_nome)}</b><br>
@@ -166,10 +176,52 @@ function renderAvaliacoes(){
     <div class="linha"><button class="vermelho" onclick="apagar('cs_avaliacoes','${x.id}')">Excluir</button></div>
   </div>`).join("");
 }
+function renderProfissoes(){
+  conteudo.innerHTML=`<h2>🛠️ Profissões</h2>
+   <p class="msg">Estas profissões aparecem para os clientes e profissionais no app.</p>
+   <input id="novaProf" placeholder="Nova profissão (ex: 🧑‍🍳 Cozinheiro)">
+   <button class="verde" onclick="addProf()">Adicionar profissão</button>
+   ${Dprof.map(x=>`<div class="item">
+     <b>${esc(x.nome)}</b> ${x.ativo===false?'<span class="tag cancelado">oculta</span>':''}
+     <div class="linha">
+       <button class="cinza" onclick="editarProf('${x.id}')">Editar</button>
+       <button class="cinza" onclick="ocultarProf('${x.id}',${x.ativo===false})">${x.ativo===false?"Mostrar":"Ocultar"}</button>
+       <button class="vermelho" onclick="apagarProf('${x.id}')">Excluir</button>
+     </div>
+   </div>`).join("")||'<p class="msg">Nenhuma profissão cadastrada.</p>'}`;
+}
+async function addProf(){
+  const n=(document.getElementById("novaProf").value||"").trim();
+  if(!n){ alert("Digite o nome da profissão"); return; }
+  const ordem=(Dprof.reduce((m,x)=>Math.max(m,Number(x.ordem)||0),0))+1;
+  const r=await sb.from("cs_profissoes").insert({nome:n,ordem:ordem,ativo:true});
+  if(r.error){ alert("Não consegui salvar: "+r.error.message); return; }
+  await carregar();
+}
+async function editarProf(id){
+  const x=Dprof.find(p=>p.id===id); if(!x) return;
+  const n=prompt("Nome da profissão:",x.nome); if(n===null) return;
+  const r=await sb.from("cs_profissoes").update({nome:n.trim()}).eq("id",id);
+  if(r.error){ alert("Não consegui salvar: "+r.error.message); return; }
+  await carregar();
+}
+async function ocultarProf(id,oculta){
+  const r=await sb.from("cs_profissoes").update({ativo:oculta}).eq("id",id);
+  if(r.error){ alert("Não consegui salvar: "+r.error.message); return; }
+  await carregar();
+}
+async function apagarProf(id){
+  if(!confirm("Excluir esta profissão?")) return;
+  const r=await sb.from("cs_profissoes").delete().eq("id",id);
+  if(r.error){ alert("Não consegui excluir: "+r.error.message); return; }
+  await carregar();
+}
 function renderFinanceiro(){
   const concl=D.pedidos.filter(x=>x.status==="concluido");
+  const aprov=D.pedidos.filter(x=>x.status==="aprovado");
   const abertos=D.pedidos.filter(x=>x.status==="novo"||x.status==="andamento");
   const total=concl.reduce((s,x)=>s+(Number(x.valor)||0),0);
+  const totalAprov=aprov.reduce((s,x)=>s+(Number(x.valor)||0),0);
   const emAberto=abertos.reduce((s,x)=>s+(Number(x.valor)||0),0);
   const meses={};
   concl.forEach(x=>{ const d=new Date(x.criado_em); const k=d.toLocaleDateString("pt-BR",{month:"long",year:"numeric"}); meses[k]=(meses[k]||0)+(Number(x.valor)||0); });
@@ -179,8 +231,14 @@ function renderFinanceiro(){
      <div><b>${money(total)}</b>Serviços concluídos</div>
      <div><b>${money(total*0.2)}</b>Comissão da central (20%)</div>
      <div><b>${money(total*0.8)}</b>Repasse aos profissionais (80%)</div>
-     <div><b>${money(emAberto)}</b>Em aberto (${abertos.length})</div>
+     <div><b>${money(totalAprov)}</b>Aprovados a executar (${aprov.length})</div>
+     <div><b>${money(emAberto)}</b>Em andamento (${abertos.length})</div>
+     <div><b>${money(total+totalAprov)}</b>Total fechado + aprovado</div>
    </div>
+   <h2 style="margin-top:14px">Por pedido (concluídos)</h2>
+   ${concl.length?concl.map(x=>`<div class="item"><b>${esc(x.servico)}</b> - ${esc(x.cliente_nome)}<br>
+     <small>${data(x.criado_em)}</small><br>
+     Valor: <b>${money(x.valor)}</b> | Central 20%: <b>${money((Number(x.valor)||0)*0.2)}</b> | Profissional 80%: <b>${money((Number(x.valor)||0)*0.8)}</b></div>`).join(""):'<p class="msg">Nenhum pedido concluído ainda.</p>'}
    ${Object.keys(meses).length?`<h2 style="margin-top:14px">Por mês (concluídos)</h2>`+Object.entries(meses).map(([k,v])=>`<div class="item">${esc(k)}: <b>${money(v)}</b> (central ${money(v*0.2)} | profissional ${money(v*0.8)})</div>`).join(""):""}
    <p class="msg">A comissão de 20% é calculada sobre os pedidos com status Concluído.</p>`;
 }
