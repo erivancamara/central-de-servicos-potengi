@@ -295,8 +295,8 @@ async function enviarMensagem(){
   const sel=document.getElementById("msgDestino");
   const t=(document.getElementById("msgTexto").value||"").trim();
   if(!t){ alert("Escreva a mensagem"); return; }
-  const id=sel.value?Number(sel.value):null;
-  const p=id?D.profissionais.find(x=>Number(x.id)===id):null;
+  const id=sel.value||null;
+  const p=id?D.profissionais.find(x=>String(x.id)===id):null;
   const r=await sb.from("cs_mensagens").insert({de:"central",profissional_id:id,profissional_nome:p?p.nome:"Todos",profissional_whatsapp:p?p.whatsapp:null,texto:t});
   if(r.error){ alert("Não consegui enviar: "+r.error.message); return; }
   alert(id?"Mensagem enviada para "+p.nome+"!":"Mensagem enviada para todos os profissionais!");
