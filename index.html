@@ -22,6 +22,8 @@ img.foto{width:90px;height:90px;object-fit:cover;border-radius:50%;display:none;
 nav{position:fixed;bottom:0;left:0;right:0;background:#fff;display:flex;box-shadow:0 -2px 8px #0003}
 nav a{flex:1;text-align:center;padding:13px 2px;color:#0b5ed7;text-decoration:none;font-weight:bold;font-size:13px}
 .aviso{background:#fff8e1;border-radius:9px;padding:12px;font-size:14px}
+.adminlink{text-align:center;font-size:12px;margin:10px 0 0}
+.adminlink a{color:#0b5ed7}
 </style>
 </head>
 <body>
@@ -61,7 +63,7 @@ nav a{flex:1;text-align:center;padding:13px 2px;color:#0b5ed7;text-decoration:no
 <input id="cidade" placeholder="Cidade">
 <input id="whats" placeholder="WhatsApp com DDD (só a central vê)">
 <label>Comprovação da atividade (certificado ou foto de trabalho)</label>
-<input type="file" accept="image/*,.pdf">
+<input id="compFile" type="file" accept="image/*,.pdf">
 <div class="aviso">Depois de enviar, mande sua foto e a comprovação na conversa do WhatsApp da central, pra aprovação.</div>
 <button class="enviar" onclick="cadastrarProf()">Enviar cadastro pra central</button>
 </div>
@@ -80,49 +82,77 @@ nav a{flex:1;text-align:center;padding:13px 2px;color:#0b5ed7;text-decoration:no
 <button class="enviar" onclick="avaliar()">Enviar avaliação pra central</button>
 </div>
 
+<p class="adminlink"><a href="admin.html">Área do administrador</a></p>
 </main>
 <nav>
 <a href="#inicio">🏠 Início</a><a href="#pedido">📋 Orçamento</a>
 <a href="#cliente">🙋 Cliente</a><a href="#profissional">👷 Profissional</a>
 <a href="#avaliacao">⭐ Avaliar</a>
 </nav>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 const MEU_WHATS="5584998942555";
+const SUPA_URL="https://bxdhwbyiwzujctclywvo.supabase.co";
+const SUPA_KEY="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImJ4ZGh3Ynlpd3p1amN0Y2x5d3ZvIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTc3OTQ2OTcsImV4cCI6MjExMzM3MDY5N30.wkNc4cQuCe3Glt0-zG_9Uyx4aMeU7OEbVHH3XXGXk1Y";
+let sb=null;
+try{ if(window.supabase&&window.supabase.createClient){ sb=window.supabase.createClient(SUPA_URL,SUPA_KEY); } }catch(e){ sb=null; }
+async function salvar(tabela,dados){
+ if(!sb) return false;
+ try{ const r=await sb.from(tabela).insert(dados); if(r.error){console.warn(r.error);return false;} return true; }
+ catch(e){ console.warn(e); return false; }
+}
 const profissoes=["🧱 Pedreiro","⚡ Eletricista","🔧 Encanador","🎨 Pintor","🚗 Mecânico","🚐 Motorista / Lotação","🏍️ Mototáxi","🚚 Frete","🧹 Diarista","💅 Manicure","✂️ Cabeleireiro","📺 Técnico em Eletrônica","🪑 Montador de Móveis","⭐ Outro"];
 categorias.innerHTML=profissoes.map(p=>`<button class="cat" onclick="escolher('${p}')">${p}</button>`).join("");
 servico.innerHTML=profissao.innerHTML=profissoes.map(p=>`<option>${p}</option>`).join("");
 function escolher(p){servico.value=p;pedido.scrollIntoView({behavior:"smooth"})}
 function verFoto(input,id){let img=document.getElementById(id);img.src=URL.createObjectURL(input.files[0]);img.style.display="block"}
 function zap(t){location.href=(`https://wa.me/${MEU_WHATS}?text=${encodeURIComponent(t)}`)}
-function cadastrarCliente(){
+async function cadastrarCliente(){
  if(!nomeCliente.value||!enderecoCliente.value||!whatsCliente.value){alert("Preencha nome, endereço e WhatsApp");return}
+ await salvar("cs_clientes",{nome:nomeCliente.value.trim(),endereco:enderecoCliente.value.trim(),cidade:cidadeCliente.value.trim(),whatsapp:whatsCliente.value.trim()});
  zap(`CADASTRO DE CLIENTE\nNome: ${nomeCliente.value}\nEndereço: ${enderecoCliente.value}\nCidade: ${cidadeCliente.value}\nWhatsApp: ${whatsCliente.value}\nVou enviar minha foto aqui na conversa.`);
 }
 function calcular(){
  let v=parseFloat(valor.value)||0;
  divisao.innerHTML=`Valor do serviço: <b>R$ ${v.toFixed(2)}</b><br>Cliente paga pra central: <b>R$ ${v.toFixed(2)}</b><br>Central (20%): R$ ${(v*0.2).toFixed(2)}<br>Profissional (80%): R$ ${(v*0.8).toFixed(2)}`;
 }
-function pedir(){
+async function pedir(){
  if(!nomeCliente.value||!whatsCliente.value||!enderecoCliente.value||!cidadeCliente.value){alert('Preencha a aba Cliente');return}
+ const v=parseFloat(valor.value)||null;
+ await salvar("cs_pedidos",{servico:servico.value,descricao:descricao.value.trim(),valor:v,cliente_nome:nomeCliente.value.trim(),cliente_endereco:enderecoCliente.value.trim(),cliente_cidade:cidadeCliente.value.trim(),cliente_whatsapp:whatsCliente.value.trim(),status:"novo"});
  zap(`PEDIDO DE ORÇAMENTO\nServiço: ${servico.value}\nCliente: ${nomeCliente.value}\nEndereço: ${enderecoCliente.value} - ${cidadeCliente.value}\nWhatsApp do cliente: ${whatsCliente.value}\nDescrição: ${descricao.value}\nValor: R$ ${valor.value||"a combinar"}`);
 }
 let profissionais=JSON.parse(localStorage.getItem("profissionais")||"[]");
-function cadastrarProf(){
+let aprovados=[], dbOk=false;
+async function cadastrarProf(){
  if(!nome.value||!endereco.value||!whats.value){alert("Preencha nome, endereço e WhatsApp");return}
+ const comp=(document.getElementById("compFile").files[0]||{}).name||"";
+ await salvar("cs_profissionais",{nome:nome.value.trim(),profissao:profissao.value,endereco:endereco.value.trim(),cidade:cidade.value.trim(),whatsapp:whats.value.trim(),comprovacao:comp,status:"pendente"});
  profissionais.push({n:nome.value,p:profissao.value,c:cidade.value});
  localStorage.setItem("profissionais",JSON.stringify(profissionais));mostrar();
  zap(`CADASTRO DE PROFISSIONAL\nNome: ${nome.value}\nProfissão: ${profissao.value}\nEndereço: ${endereco.value}\nCidade: ${cidade.value}\nWhatsApp: ${whats.value}\nVou enviar minha foto e a comprovação da atividade aqui na conversa.`);
 }
+async function carregarAprovados(){
+ if(!sb) return;
+ try{
+  const r=await sb.from("cs_profissionais").select("nome,profissao,cidade").eq("status","aprovado").order("criado_em",{ascending:false});
+  if(!r.error){ aprovados=(r.data||[]).map(x=>({n:x.nome,p:x.profissao,c:x.cidade})); dbOk=true; mostrar(); }
+ }catch(e){}
+}
 function mostrar(){
  let b=busca.value.toLowerCase();
- lista.innerHTML=profissionais.filter(x=>(x.p+x.c+x.n).toLowerCase().includes(b))
+ const fonte=dbOk?aprovados:profissionais;
+ lista.innerHTML=fonte.filter(x=>((x.p||"")+(x.c||"")+(x.n||"")).toLowerCase().includes(b))
  .map(x=>`<div class="prof"><b>${x.n}</b><br>${x.p} - ${x.c}<br><button class="enviar" onclick="escolher('${x.p}')">Pedir orçamento pela central</button></div>`).join("")
  ||"<p>Nenhum profissional aprovado ainda.</p>";
 }
 let nota=5;
 function pintarEstrelas(){estrelas.innerHTML=[1,2,3,4,5].map(i=>`<span onclick="nota=${i};pintarEstrelas()">${i<=nota?"⭐":"☆"}</span>`).join("")}
-pintarEstrelas();mostrar();
-function avaliar(){zap(`AVALIAÇÃO DO PROFISSIONAL\nProfissional: ${nomeAvaliado.value}\nNota: ${nota} de 5\nComentário: ${comentario.value}`)}
+pintarEstrelas();mostrar();carregarAprovados();
+async function avaliar(){
+ await salvar("cs_avaliacoes",{profissional:nomeAvaliado.value.trim(),nota:nota,comentario:comentario.value.trim()});
+ zap(`AVALIAÇÃO DO PROFISSIONAL\nProfissional: ${nomeAvaliado.value}\nNota: ${nota} de 5\nComentário: ${comentario.value}`);
+}
 </script>
 </body>
 </html>
