@@ -124,7 +124,9 @@ function verFoto(input,id){let img=document.getElementById(id);img.src=URL.creat
 function zap(t){location.href=(`https://wa.me/${MEU_WHATS}?text=${encodeURIComponent(t)}`)}
 async function cadastrarCliente(){
  if(!nomeCliente.value||!enderecoCliente.value||!whatsCliente.value){alert("Preencha nome, endereço e WhatsApp");return}
- await salvar("cs_clientes",{nome:nomeCliente.value.trim(),endereco:enderecoCliente.value.trim(),cidade:cidadeCliente.value.trim(),whatsapp:whatsCliente.value.trim()});
+ const ok=await salvar("cs_clientes",{nome:nomeCliente.value.trim(),endereco:enderecoCliente.value.trim(),cidade:cidadeCliente.value.trim(),whatsapp:whatsCliente.value.trim()});
+ if(!ok){alert("Não consegui enviar o cadastro agora. Confira a internet e tente de novo.");return}
+ alert("Cadastro enviado! A central vai analisar.");
  zap(`CADASTRO DE CLIENTE\nNome: ${nomeCliente.value}\nEndereço: ${enderecoCliente.value}\nCidade: ${cidadeCliente.value}\nWhatsApp: ${whatsCliente.value}\nVou enviar minha foto aqui na conversa.`);
 }
 function calcular(){
@@ -134,7 +136,9 @@ function calcular(){
 async function pedir(){
  if(!nomeCliente.value||!whatsCliente.value||!enderecoCliente.value||!cidadeCliente.value){alert('Preencha a aba Cliente');return}
  const v=parseFloat(valor.value)||null;
- await salvar("cs_pedidos",{servico:servico.value,descricao:descricao.value.trim(),valor:v,cliente_nome:nomeCliente.value.trim(),cliente_endereco:enderecoCliente.value.trim(),cliente_cidade:cidadeCliente.value.trim(),cliente_whatsapp:whatsCliente.value.trim(),status:"novo"});
+ const ok=await salvar("cs_pedidos",{servico:servico.value,descricao:descricao.value.trim(),valor:v,cliente_nome:nomeCliente.value.trim(),cliente_endereco:enderecoCliente.value.trim(),cliente_cidade:cidadeCliente.value.trim(),cliente_whatsapp:whatsCliente.value.trim(),status:"novo"});
+ if(!ok){alert("Não consegui enviar o pedido agora. Confira a internet e tente de novo.");return}
+ alert("Pedido enviado! A central vai entrar em contato.");
  zap(`PEDIDO DE ORÇAMENTO\nServiço: ${servico.value}\nCliente: ${nomeCliente.value}\nEndereço: ${enderecoCliente.value} - ${cidadeCliente.value}\nWhatsApp do cliente: ${whatsCliente.value}\nDescrição: ${descricao.value}\nValor: R$ ${valor.value||"a combinar"}`);
 }
 let profissionais=JSON.parse(localStorage.getItem("profissionais")||"[]");
@@ -142,7 +146,9 @@ let aprovados=[], dbOk=false;
 async function cadastrarProf(){
  if(!nome.value||!endereco.value||!whats.value){alert("Preencha nome, endereço e WhatsApp");return}
  const comp=(document.getElementById("compFile").files[0]||{}).name||"";
- await salvar("cs_profissionais",{nome:nome.value.trim(),profissao:profissao.value,endereco:endereco.value.trim(),cidade:cidade.value.trim(),whatsapp:whats.value.trim(),comprovacao:comp,status:"pendente"});
+ const ok=await salvar("cs_profissionais",{nome:nome.value.trim(),profissao:profissao.value,endereco:endereco.value.trim(),cidade:cidade.value.trim(),whatsapp:whats.value.trim(),comprovacao:comp,status:"pendente"});
+ if(!ok){alert("Não consegui enviar o cadastro agora. Confira a internet e tente de novo.");return}
+ alert("Cadastro enviado! A central vai analisar e aprovar.");
  profissionais.push({n:nome.value,p:profissao.value,c:cidade.value});
  localStorage.setItem("profissionais",JSON.stringify(profissionais));mostrar();
  zap(`CADASTRO DE PROFISSIONAL\nNome: ${nome.value}\nProfissão: ${profissao.value}\nEndereço: ${endereco.value}\nCidade: ${cidade.value}\nWhatsApp: ${whats.value}\nVou enviar minha foto e a comprovação da atividade aqui na conversa.`);
@@ -165,7 +171,9 @@ let nota=5;
 function pintarEstrelas(){estrelas.innerHTML=[1,2,3,4,5].map(i=>`<span onclick="nota=${i};pintarEstrelas()">${i<=nota?"⭐":"☆"}</span>`).join("")}
 pintarEstrelas();mostrar();carregarAprovados();carregarProfissoes();
 async function avaliar(){
- await salvar("cs_avaliacoes",{profissional:nomeAvaliado.value.trim(),nota:nota,comentario:comentario.value.trim()});
+ const ok=await salvar("cs_avaliacoes",{profissional:nomeAvaliado.value.trim(),nota:nota,comentario:comentario.value.trim()});
+ if(!ok){alert("Não consegui enviar a avaliação agora. Confira a internet e tente de novo.");return}
+ alert("Avaliação enviada! Obrigado.");
  zap(`AVALIAÇÃO DO PROFISSIONAL\nProfissional: ${nomeAvaliado.value}\nNota: ${nota} de 5\nComentário: ${comentario.value}`);
 }
 </script>
