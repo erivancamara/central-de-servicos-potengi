@@ -95,7 +95,7 @@ button.azul{background:#0b5ed7;color:#fff;border:0;font-weight:bold}
 <input id="cidade" placeholder="Cidade">
 <input id="whats" placeholder="WhatsApp com DDD (só a central vê)">
 <label>Comprovação da atividade (certificado ou foto de trabalho)</label>
-<input id="compFile" type="file" accept="image/*,.pdf">
+<input id="compFile" type="file" accept="image/*,.pdf"><label style="display:flex;gap:8px;align-items:flex-start;margin-top:10px;font-weight:normal"><input type="checkbox" id="aceiteTermo" style="width:22px;height:22px;margin:2px 0 0;flex:0 0 auto"><span>Li e aceito o <a href="termo.html" target="_blank"><b>Termo de Compromisso</b></a>: a Central de Serviços Potengi é apenas intermediadora entre mim e o cliente, sem vínculo trabalhista.</span></label>
 <div class="aviso">Depois de enviar, mande sua foto e a comprovação na conversa do WhatsApp da central, pra aprovação.</div>
 <button class="enviar" onclick="cadastrarProf()">Enviar cadastro pra central</button>
 </div>
@@ -202,7 +202,7 @@ let aprovados=[], dbOk=false;
 async function cadastrarProf(){
  if(!nome.value||!endereco.value||!whats.value){alert("Preencha nome, endereço e WhatsApp");return}
  const comp=(document.getElementById("compFile").files[0]||{}).name||"";
- const ok=await salvar("cs_profissionais",{nome:nome.value.trim(),profissao:profissao.value,endereco:endereco.value.trim(),cidade:cidade.value.trim(),whatsapp:whats.value.trim(),comprovacao:comp,status:"pendente"});
+ if(!document.getElementById("aceiteTermo").checked){alert("Para enviar o cadastro, leia e aceite o Termo de Compromisso.");return} const ok=await salvar("cs_profissionais",{nome:nome.value.trim(),profissao:profissao.value,endereco:endereco.value.trim(),cidade:cidade.value.trim(),whatsapp:whats.value.trim(),comprovacao:comp,status:"pendente",termo_aceito:true,termo_aceito_em:new Date().toISOString(),termo_versao:"1"});
  if(!ok){alert("Não consegui enviar o cadastro agora. Confira a internet e tente de novo.");return}
  alert("Cadastro enviado! A central vai analisar e aprovar.");
  profissionais.push({n:nome.value,p:profissao.value,c:cidade.value});
