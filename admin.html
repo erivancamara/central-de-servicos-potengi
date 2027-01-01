@@ -58,6 +58,7 @@ a.zap{color:#25d366;font-weight:bold;text-decoration:none}
     <button data-t="avaliacoes" onclick="aba('avaliacoes')">Avaliações</button>
     <button data-t="profissoes" onclick="aba('profissoes')">Profissões</button>
     <button data-t="financeiro" onclick="aba('financeiro')">Financeiro</button>
+    <button data-t="pix" onclick="aba('pix')">Pix</button>
   </div>
   <div class="card" id="conteudo"></div>
 </div>
@@ -75,6 +76,7 @@ const STATUS_PED=["novo","andamento","aprovado","concluido","cancelado"];
 const STATUS_LABEL={novo:"Novo",andamento:"Em andamento",aprovado:"Aprovado pelo cliente",concluido:"Concluído",cancelado:"Cancelado"};
 let filtroPed="todos";
 let Dprof=[];
+let chavePix="";
 function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
 function money(v){return "R$ "+(Number(v)||0).toFixed(2).replace(".",",")}
 function data(iso){ if(!iso) return ""; const d=new Date(iso); return d.toLocaleDateString("pt-BR")+" "+d.toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"}); }
@@ -96,6 +98,7 @@ async function carregar(){
     sb.from("cs_profissoes").select("*").order("ordem",{ascending:true})
   ]);
   D.pedidos=p.data||[]; D.profissionais=pr.data||[]; D.clientes=c.data||[]; D.avaliacoes=a.data||[]; Dprof=pf.data||[];
+  const cfg=Dprof.find(x=>Number(x.ordem)<0); chavePix=cfg?String(cfg.nome||"").replace(/^PIX:/,""):"";
   pintarResumo(); render();
 }
 function pintarResumo(){
@@ -118,6 +121,7 @@ function render(){
   else if(atual==="clientes") renderClientes();
   else if(atual==="avaliacoes") renderAvaliacoes();
   else if(atual==="profissoes") renderProfissoes();
+  else if(atual==="pix") renderPix();
   else renderFinanceiro();
 }
 function renderPedidos(){
@@ -187,7 +191,7 @@ function renderProfissoes(){
    <p class="msg">Estas profissões aparecem para os clientes e profissionais no app.</p>
    <input id="novaProf" placeholder="Nova profissão (ex: 🧑‍🍳 Cozinheiro)">
    <button class="verde" onclick="addProf()">Adicionar profissão</button>
-   ${Dprof.map(x=>`<div class="item">
+   ${Dprof.filter(x=>Number(x.ordem)>=0).map(x=>`<div class="item">
      <b>${esc(x.nome)}</b> ${x.ativo===false?'<span class="tag cancelado">oculta</span>':''}
      <div class="linha">
        <button class="cinza" onclick="editarProf('${x.id}')">Editar</button>
@@ -248,6 +252,27 @@ function renderFinanceiro(){
    ${Object.keys(meses).length?`<h2 style="margin-top:14px">Por mês (concluídos)</h2>`+Object.entries(meses).map(([k,v])=>`<div class="item">${esc(k)}: <b>${money(v)}</b> (central ${money(v*0.2)} | profissional ${money(v*0.8)})</div>`).join(""):""}
    <p class="msg">A comissão de 20% é calculada sobre os pedidos com status Concluído.</p>`;
 }
+
+function renderPix(){
+  conteudo.innerHTML=`<h2>💳 Chave Pix da central</h2>
+   <p class="msg">É para esta chave que o cliente paga o valor do serviço. A central fica com 20% e repassa 80% ao profissional.</p>
+   <label>Chave Pix (CPF, CNPJ, celular, e-mail ou aleatória)</label>
+   <input id="chavePixInput" value="${esc(chavePix)}" placeholder="Ex: 84999999999 ou seu CPF">
+   <button class="verde" onclick="salvarChavePix()">Salvar chave Pix</button>
+   <p class="msg" id="pixMsg">${chavePix?"Chave cadastrada: <b>"+esc(chavePix)+"</b>":"Nenhuma chave cadastrada ainda."}</p>`;
+}
+async function salvarChavePix(){
+  const k=(document.getElementById("chavePixInput").value||"").trim();
+  if(!k){ alert("Digite a chave Pix"); return; }
+  const del=await sb.from("cs_profissoes").delete().lt("ordem",0);
+  if(del.error){ alert("Não consegui salvar: "+del.error.message); return; }
+  const r=await sb.from("cs_profissoes").insert({nome:"PIX:"+k,ordem:-1,ativo:false});
+  if(r.error){ alert("Não consegui salvar: "+r.error.message); return; }
+  chavePix=k;
+  alert("Chave Pix salva! O app já vai usar esta chave.");
+  await carregar();
+}
+
 async function mudarStatus(id,status){
   const r=await sb.from("cs_pedidos").update({status:status}).eq("id",id);
   if(r.error){ alert("Não consegui salvar: "+r.error.message); return; }
