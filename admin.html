@@ -166,7 +166,7 @@ function renderProfissionais(){
     ${esc(x.profissao)} - ${esc(x.cidade)}<br>
     ${esc(x.endereco)}<br>
     <a class="zap" href="${wa(x.whatsapp)}" target="_blank">WhatsApp: ${esc(x.whatsapp)}</a><br>
-    ${x.comprovacao?`Comprovação: ${esc(x.comprovacao)}<br>`:""}
+    ${x.comprovacao?`Comprovação: ${esc(x.comprovacao)}<br>`:""}${x.termo_aceito?`Termo de Compromisso aceito em ${data(x.termo_aceito_em)}<br>`:`<span style="color:#b00">Termo de Compromisso não aceito</span><br>`}
     <div class="linha">
       ${x.status!=="aprovado"?`<button class="verde" onclick="mudarProf('${x.id}','aprovado')">Aprovar</button>`:""}
       ${x.status!=="recusado"?`<button class="cinza" onclick="mudarProf('${x.id}','recusado')">Recusar</button>`:""}
