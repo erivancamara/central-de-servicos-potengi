@@ -20,8 +20,11 @@ img.foto{width:90px;height:90px;object-fit:cover;border-radius:50%;display:none;
 .prof{border-top:1px solid #ddd;padding:12px 0}
 .estrelas{font-size:28px;text-align:center;cursor:pointer}
 nav{position:fixed;bottom:0;left:0;right:0;background:#fff;display:flex;box-shadow:0 -2px 8px #0003}
-nav a{flex:1;text-align:center;padding:13px 2px;color:#0b5ed7;text-decoration:none;font-weight:bold;font-size:13px}
+nav a{flex:1;text-align:center;padding:13px 1px;color:#0b5ed7;text-decoration:none;font-weight:bold;font-size:11px}
 .aviso{background:#fff8e1;border-radius:9px;padding:12px;font-size:14px}
+#pixQr{text-align:center;margin:10px 0}
+#pixCodigo{font-size:12px;height:90px}
+button.azul{background:#0b5ed7;color:#fff;border:0;font-weight:bold}
 .adminlink{text-align:center;font-size:12px;margin:10px 0 0}
 .adminlink a{color:#0b5ed7}
 </style>
@@ -51,6 +54,24 @@ nav a{flex:1;text-align:center;padding:13px 2px;color:#0b5ed7;text-decoration:no
 <input id="valor" type="number" placeholder="Ex: 100" oninput="calcular()">
 <div class="aviso" id="divisao">O pagamento é feito com a central.<br>Central: 20% | Profissional: 80%</div>
 <button class="enviar" onclick="pedir()">Pedir orçamento pela central</button>
+</div>
+
+<div class="card" id="pagar">
+<h2>💳 Pagar a central</h2>
+<div class="aviso">O pagamento do serviço é feito pela central: ela fica com 20% e repassa 80% ao profissional.</div>
+<label>Escolha seu orçamento aprovado</label>
+<select id="pedidoPagar" onchange="escolherPedidoPagar()"><option value="">Carregando...</option></select>
+<label>Ou digite o valor (R$)</label>
+<input id="valorPagar" type="number" placeholder="Ex: 100" oninput="calcularPagar()">
+<div class="aviso" id="divisaoPagar">Digite o valor para ver a divisão.</div>
+<button class="enviar" onclick="gerarPixCliente()">Gerar Pix para pagar a central</button>
+<div id="pixBox" style="display:none">
+<div id="pixQr"></div>
+<label>Código Pix (copia e cola)</label>
+<textarea id="pixCodigo" readonly></textarea>
+<button class="enviar" onclick="copiarPix()">Copiar código Pix</button>
+<button class="azul" onclick="enviarComprovante()">Enviar comprovante no WhatsApp</button>
+</div>
 </div>
 
 <div class="card" id="profissional">
@@ -85,11 +106,12 @@ nav a{flex:1;text-align:center;padding:13px 2px;color:#0b5ed7;text-decoration:no
 <p class="adminlink"><a href="admin.html">Área do administrador</a></p>
 </main>
 <nav>
-<a href="#inicio">🏠 Início</a><a href="#pedido">📋 Orçamento</a>
+<a href="#inicio">🏠 Início</a><a href="#pedido">📋 Orçamento</a><a href="#pagar">💳 Pagar</a>
 <a href="#cliente">🙋 Cliente</a><a href="#profissional">👷 Profissional</a>
 <a href="#avaliacao">⭐ Avaliar</a>
 </nav>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://cdn.jsdelivr.net/npm/qrcode@1.5.3/build/qrcode.min.js"></script>
 <script>
 const MEU_WHATS="5584998942555";
 const SUPA_URL="https://bxdhwbyiwzujctclywvo.supabase.co";
@@ -170,6 +192,84 @@ function mostrar(){
 let nota=5;
 function pintarEstrelas(){estrelas.innerHTML=[1,2,3,4,5].map(i=>`<span onclick="nota=${i};pintarEstrelas()">${i<=nota?"⭐":"☆"}</span>`).join("")}
 pintarEstrelas();mostrar();carregarAprovados();carregarProfissoes();
+let chavePixCentral="";
+let pedidosPagar=[];
+async function carregarChavePix(){
+ if(!sb) return;
+ try{
+  const r=await sb.from("cs_profissoes").select("nome").eq("ordem",-1).limit(1);
+  if(!r.error&&r.data&&r.data.length){ chavePixCentral=String(r.data[0].nome||"").replace(/^PIX:/,""); }
+ }catch(e){}
+}
+async function carregarPedidosPagar(){
+ if(!sb) return;
+ try{
+  const r=await sb.from("cs_pedidos").select("id,servico,valor,cliente_nome,status").eq("status","aprovado").order("criado_em",{ascending:false});
+  if(!r.error){ pedidosPagar=r.data||[]; }
+ }catch(e){}
+ const sel=document.getElementById("pedidoPagar");
+ if(!sel) return;
+ if(!pedidosPagar.length){ sel.innerHTML='<option value="">Nenhum orçamento aprovado ainda</option>'; return; }
+ sel.innerHTML='<option value="">Selecione...</option>'+pedidosPagar.map((x,i)=>`<option value="${i}">${x.servico} - ${x.cliente_nome} - R$ ${(Number(x.valor)||0).toFixed(2)}</option>`).join("");
+}
+function escolherPedidoPagar(){
+ const i=document.getElementById("pedidoPagar").value;
+ if(i==="") return;
+ const x=pedidosPagar[Number(i)];
+ if(x&&x.valor){ document.getElementById("valorPagar").value=x.valor; calcularPagar(); }
+}
+function calcularPagar(){
+ const v=parseFloat(document.getElementById("valorPagar").value)||0;
+ document.getElementById("divisaoPagar").innerHTML = v>0 ? `Valor a pagar: <b>R$ ${v.toFixed(2)}</b><br>Central (20%): R$ ${(v*0.2).toFixed(2)}<br>Profissional (80%): R$ ${(v*0.8).toFixed(2)}` : "Digite o valor para ver a divisão.";
+}
+function crc16Pix(s){
+ let crc=0xFFFF;
+ for(let i=0;i<s.length;i++){
+  crc ^= s.charCodeAt(i)<<8;
+  for(let j=0;j<8;j++){ crc = (crc & 0x8000) ? ((crc<<1)^0x1021)&0xFFFF : (crc<<1)&0xFFFF; }
+ }
+ return crc.toString(16).toUpperCase().padStart(4,"0");
+}
+function campoPix(id,v){ v=String(v); return id+String(v.length).padStart(2,"0")+v; }
+function montarPix(chave,valor,txid){
+ const nome="CENTRAL DE SERVICOS", cidade="BARCELONA";
+ let p = campoPix("00","01")
+  + campoPix("26", campoPix("00","BR.GOV.BCB.PIX")+campoPix("01",chave))
+  + campoPix("52","0000")
+  + campoPix("53","986")
+  + campoPix("54", Number(valor).toFixed(2))
+  + campoPix("58","BR")
+  + campoPix("59",nome)
+  + campoPix("60",cidade)
+  + campoPix("62", campoPix("05",txid))
+  + "6304";
+ return p + crc16Pix(p);
+}
+function gerarPixCliente(){
+ const v=parseFloat(document.getElementById("valorPagar").value)||0;
+ if(!chavePixCentral){ alert("A central ainda não cadastrou a chave Pix. Fale com a central no WhatsApp."); return; }
+ if(v<=0){ alert("Escolha um orçamento aprovado ou digite o valor."); return; }
+ const txid="CS"+Date.now().toString(36).toUpperCase();
+ const cod=montarPix(chavePixCentral,v,txid);
+ document.getElementById("pixCodigo").value=cod;
+ document.getElementById("pixBox").style.display="block";
+ const box=document.getElementById("pixQr"); box.innerHTML="";
+ if(window.QRCode){ const c=document.createElement("canvas"); box.appendChild(c); QRCode.toCanvas(c,cod,{width:260,margin:1}); }
+ else { box.innerHTML='<img src="https://api.qrserver.com/v1/create-qr-code/?size=260x260&data='+encodeURIComponent(cod)+'">'; }
+ document.getElementById("pixBox").scrollIntoView({behavior:"smooth"});
+}
+function copiarPix(){
+ const t=document.getElementById("pixCodigo");
+ t.select(); t.setSelectionRange(0,99999);
+ try{ navigator.clipboard.writeText(t.value); }catch(e){ document.execCommand("copy"); }
+ alert("Código Pix copiado! Abra o app do seu banco e escolha Pix Copia e Cola.");
+}
+function enviarComprovante(){
+ const v=parseFloat(document.getElementById("valorPagar").value)||0;
+ zap(`PAGAMENTO DO SERVIÇO\nValor: R$ ${v.toFixed(2)}\nVou enviar o comprovante do Pix aqui.`);
+}
+carregarChavePix();carregarPedidosPagar();
+
 async function avaliar(){
  const ok=await salvar("cs_avaliacoes",{profissional:nomeAvaliado.value.trim(),nota:nota,comentario:comentario.value.trim()});
  if(!ok){alert("Não consegui enviar a avaliação agora. Confira a internet e tente de novo.");return}
