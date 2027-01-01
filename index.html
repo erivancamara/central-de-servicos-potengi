@@ -50,10 +50,18 @@ button.azul{background:#0b5ed7;color:#fff;border:0;font-weight:bold}
 <h2>📋 Pedir orçamento</h2>
 <select id="servico"></select>
 <textarea id="descricao" placeholder="Descreva o serviço"></textarea>
-<label>Valor combinado do serviço (R$)</label>
-<input id="valor" type="number" placeholder="Ex: 100" oninput="calcular()">
-<div class="aviso" id="divisao">O pagamento é feito com a central.<br>Central: 20% | Profissional: 80%</div>
-<button class="enviar" onclick="pedir()">Pedir orçamento pela central</button>
+<label>Quanto você acha que custa (opcional)</label>
+<input id="valor" type="number" placeholder="Deixe em branco se quiser que a central defina" oninput="calcular()">
+<div class="aviso" id="divisao">A central avalia o serviço e diz o valor a ser cobrado. O pagamento é feito pela central: ela fica com 20% e repassa 80% ao profissional.</div>
+<button class="enviar" onclick="pedir()">Enviar pedido para a central avaliar</button>
+</div>
+
+<div class="card" id="meuspedidos">
+<h2>📨 Meus pedidos</h2>
+<div class="aviso">Veja aqui o valor que a central definiu para o seu serviço.</div>
+<input id="whatsConsulta" placeholder="Seu WhatsApp com DDD">
+<button class="azul" onclick="verMeusPedidos()">Ver meus pedidos</button>
+<div id="listaMeusPedidos"></div>
 </div>
 
 <div class="card" id="pagar">
@@ -106,7 +114,7 @@ button.azul{background:#0b5ed7;color:#fff;border:0;font-weight:bold}
 <p class="adminlink"><a href="admin.html">Área do administrador</a></p>
 </main>
 <nav>
-<a href="#inicio">🏠 Início</a><a href="#pedido">📋 Orçamento</a><a href="#pagar">💳 Pagar</a>
+<a href="#inicio">🏠 Início</a><a href="#pedido">📋 Orçamento</a><a href="#meuspedidos">📨 Pedidos</a><a href="#pagar">💳 Pagar</a>
 <a href="#cliente">🙋 Cliente</a><a href="#profissional">👷 Profissional</a>
 <a href="#avaliacao">⭐ Avaliar</a>
 </nav>
@@ -160,7 +168,8 @@ async function pedir(){
  const v=parseFloat(valor.value)||null;
  const ok=await salvar("cs_pedidos",{servico:servico.value,descricao:descricao.value.trim(),valor:v,cliente_nome:nomeCliente.value.trim(),cliente_endereco:enderecoCliente.value.trim(),cliente_cidade:cidadeCliente.value.trim(),cliente_whatsapp:whatsCliente.value.trim(),status:"novo"});
  if(!ok){alert("Não consegui enviar o pedido agora. Confira a internet e tente de novo.");return}
- alert("Pedido enviado! A central vai entrar em contato.");
+ alert("Pedido enviado! A central vai avaliar e dizer o valor do orçamento.");
+ document.getElementById("whatsConsulta").value=whatsCliente.value.trim();
  zap(`PEDIDO DE ORÇAMENTO\nServiço: ${servico.value}\nCliente: ${nomeCliente.value}\nEndereço: ${enderecoCliente.value} - ${cidadeCliente.value}\nWhatsApp do cliente: ${whatsCliente.value}\nDescrição: ${descricao.value}\nValor: R$ ${valor.value||"a combinar"}`);
 }
 let profissionais=JSON.parse(localStorage.getItem("profissionais")||"[]");
@@ -269,6 +278,35 @@ function enviarComprovante(){
  zap(`PAGAMENTO DO SERVIÇO\nValor: R$ ${v.toFixed(2)}\nVou enviar o comprovante do Pix aqui.`);
 }
 carregarChavePix();carregarPedidosPagar();
+const STATUS_CLI={novo:"Aguardando avaliação da central",andamento:"Em avaliação pela central",orcado:"Orçamento pronto",aprovado:"Aprovado",concluido:"Concluído",cancelado:"Cancelado"};
+function soDigitos(t){return String(t||"").replace(/\D/g,"")}
+async function verMeusPedidos(){
+ const box=document.getElementById("listaMeusPedidos");
+ let w=soDigitos(document.getElementById("whatsConsulta").value);
+ if(!w) w=soDigitos(document.getElementById("whatsCliente").value);
+ if(!w){ alert("Digite seu WhatsApp com DDD"); return; }
+ box.innerHTML='<p class="msg">Carregando...</p>';
+ if(!sb){ box.innerHTML='<p class="msg">Não consegui conectar agora. Tente de novo.</p>'; return; }
+ try{
+  const r=await sb.from("cs_pedidos").select("id,servico,descricao,valor,status,criado_em,cliente_whatsapp").order("criado_em",{ascending:false});
+  if(r.error){ box.innerHTML='<p class="msg">Não consegui buscar seus pedidos agora.</p>'; return; }
+  const meus=(r.data||[]).filter(x=>{ const d=soDigitos(x.cliente_whatsapp); return d===w || d.endsWith(w) || w.endsWith(d); });
+  if(!meus.length){ box.innerHTML='<p class="msg">Nenhum pedido encontrado para este WhatsApp.</p>'; return; }
+  box.innerHTML=meus.map(x=>{
+   const v=Number(x.valor)||0;
+   const d=new Date(x.criado_em);
+   const dt=d.toLocaleDateString("pt-BR")+" "+d.toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"});
+   return `<div class="prof"><b>${x.servico}</b> - ${STATUS_CLI[x.status]||x.status}<br><small>${dt}</small><br>${x.descricao||""}<br>`+
+    (v>0?`Valor do orçamento: <b>R$ ${v.toFixed(2)}</b><br><button class="enviar" onclick="pagarPedido(${v})">Pagar com Pix</button>`
+        :`<b>Aguardando a central definir o valor.</b>`)+`</div>`;
+  }).join("");
+ }catch(e){ box.innerHTML='<p class="msg">Não consegui buscar seus pedidos agora.</p>'; }
+}
+function pagarPedido(v){
+ document.getElementById("valorPagar").value=v;
+ calcularPagar();
+ document.getElementById("pagar").scrollIntoView({behavior:"smooth"});
+}
 
 async function avaliar(){
  const ok=await salvar("cs_avaliacoes",{profissional:nomeAvaliado.value.trim(),nota:nota,comentario:comentario.value.trim()});
