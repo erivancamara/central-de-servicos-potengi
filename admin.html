@@ -13,7 +13,8 @@ header p{margin:6px 0 0}
 main{max-width:700px;margin:auto;padding:12px}
 .card{background:#fff;border-radius:14px;padding:14px;margin:12px 0;box-shadow:0 2px 8px #0002}
 h2{font-size:17px;margin:0 0 8px}
-input,select,button{width:100%;padding:12px;margin:6px 0;border:1px solid #ccc;border-radius:9px;font-size:15px;box-sizing:border-box}
+input,select,button,textarea{width:100%;padding:12px;margin:6px 0;border:1px solid #ccc;border-radius:9px;font-size:15px;box-sizing:border-box}
+textarea{min-height:80px}
 button{background:#0b5ed7;color:#fff;border:0;font-weight:bold}
 button.verde{background:#25d366}
 button.vermelho{background:#d93025}
@@ -33,7 +34,6 @@ button.cinza{background:#666}
 .aprovado,.concluido{background:#d4edda;color:#155724}
 .recusado,.cancelado{background:#f8d7da;color:#721c24}
 .andamento{background:#d1ecf1;color:#0c5460}
-.orcado{background:#e2d9f3;color:#3d2a6b}
 a.zap{color:#25d366;font-weight:bold;text-decoration:none}
 .msg{text-align:center;color:#666;padding:10px}
 </style>
@@ -60,6 +60,7 @@ a.zap{color:#25d366;font-weight:bold;text-decoration:none}
     <button data-t="profissoes" onclick="aba('profissoes')">Profissões</button>
     <button data-t="financeiro" onclick="aba('financeiro')">Financeiro</button>
     <button data-t="pix" onclick="aba('pix')">Pix</button>
+    <button data-t="mensagens" onclick="aba('mensagens')">Mensagens</button>
   </div>
   <div class="card" id="conteudo"></div>
 </div>
@@ -71,7 +72,7 @@ const SUPA_URL="https://bxdhwbyiwzujctclywvo.supabase.co";
 const SUPA_KEY="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImJ4ZGh3Ynlpd3p1amN0Y2x5d3ZvIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTc3OTQ2OTcsImV4cCI6MjExMzM3MDY5N30.wkNc4cQuCe3Glt0-zG_9Uyx4aMeU7OEbVHH3XXGXk1Y";
 let sb=null;
 try{ if(window.supabase&&window.supabase.createClient){ sb=window.supabase.createClient(SUPA_URL,SUPA_KEY); } }catch(e){}
-let D={pedidos:[],profissionais:[],clientes:[],avaliacoes:[]};
+let D={pedidos:[],profissionais:[],clientes:[],avaliacoes:[],mensagens:[]};
 let atual="pedidos";
 const STATUS_PED=["novo","andamento","orcado","aprovado","concluido","cancelado"];
 const STATUS_LABEL={novo:"Novo",andamento:"Em andamento",orcado:"Orçamento enviado",aprovado:"Aprovado pelo cliente",concluido:"Concluído",cancelado:"Cancelado"};
@@ -91,14 +92,15 @@ function abrir(){ gate.style.display="none"; painel.style.display="block"; carre
 async function carregar(){
   if(!sb){ conteudo.innerHTML='<p class="msg">Não consegui conectar ao banco agora. Tente de novo.</p>'; return; }
   conteudo.innerHTML='<p class="msg">Carregando...</p>';
-  const [p,pr,c,a,pf]=await Promise.all([
+  const [p,pr,c,a,pf,mg]=await Promise.all([
     sb.from("cs_pedidos").select("*").order("criado_em",{ascending:false}),
     sb.from("cs_profissionais").select("*").order("criado_em",{ascending:false}),
     sb.from("cs_clientes").select("*").order("criado_em",{ascending:false}),
     sb.from("cs_avaliacoes").select("*").order("criado_em",{ascending:false}),
-    sb.from("cs_profissoes").select("*").order("ordem",{ascending:true})
+    sb.from("cs_profissoes").select("*").order("ordem",{ascending:true}),
+    sb.from("cs_mensagens").select("*").order("criado_em",{ascending:false})
   ]);
-  D.pedidos=p.data||[]; D.profissionais=pr.data||[]; D.clientes=c.data||[]; D.avaliacoes=a.data||[]; Dprof=pf.data||[];
+  D.pedidos=p.data||[]; D.profissionais=pr.data||[]; D.clientes=c.data||[]; D.avaliacoes=a.data||[]; Dprof=pf.data||[]; D.mensagens=mg.data||[];
   const cfg=Dprof.find(x=>Number(x.ordem)<0); chavePix=cfg?String(cfg.nome||"").replace(/^PIX:/,""):"";
   pintarResumo(); render();
 }
@@ -123,6 +125,7 @@ function render(){
   else if(atual==="avaliacoes") renderAvaliacoes();
   else if(atual==="profissoes") renderProfissoes();
   else if(atual==="pix") renderPix();
+  else if(atual==="mensagens") renderMensagens();
   else renderFinanceiro();
 }
 function renderPedidos(){
@@ -233,7 +236,7 @@ async function apagarProf(id){
 function renderFinanceiro(){
   const concl=D.pedidos.filter(x=>x.status==="concluido");
   const aprov=D.pedidos.filter(x=>x.status==="aprovado");
-  const abertos=D.pedidos.filter(x=>x.status==="novo"||x.status==="andamento"||x.status==="orcado");
+  const abertos=D.pedidos.filter(x=>x.status==="novo"||x.status==="andamento");
   const total=concl.reduce((s,x)=>s+(Number(x.valor)||0),0);
   const totalAprov=aprov.reduce((s,x)=>s+(Number(x.valor)||0),0);
   const emAberto=abertos.reduce((s,x)=>s+(Number(x.valor)||0),0);
@@ -255,6 +258,56 @@ function renderFinanceiro(){
      Valor: <b>${money(x.valor)}</b> | Central 20%: <b>${money((Number(x.valor)||0)*0.2)}</b> | Profissional 80%: <b>${money((Number(x.valor)||0)*0.8)}</b></div>`).join(""):'<p class="msg">Nenhum pedido concluído ainda.</p>'}
    ${Object.keys(meses).length?`<h2 style="margin-top:14px">Por mês (concluídos)</h2>`+Object.entries(meses).map(([k,v])=>`<div class="item">${esc(k)}: <b>${money(v)}</b> (central ${money(v*0.2)} | profissional ${money(v*0.8)})</div>`).join(""):""}
    <p class="msg">A comissão de 20% é calculada sobre os pedidos com status Concluído.</p>`;
+}
+
+function renderMensagens(){
+  const profs=D.profissionais;
+  const naoLidas=D.mensagens.filter(x=>x.de==="profissional"&&!x.lida).length;
+  conteudo.innerHTML=`<h2>📬 Mensagens aos profissionais</h2>
+   <p class="msg">A central manda avisos para todos os profissionais ou para um em particular. O profissional vê e responde no app.</p>
+   <label>Enviar para</label>
+   <select id="msgDestino">
+     <option value="">Todos os profissionais</option>
+     ${profs.map(p=>`<option value="${p.id}">${esc(p.nome)} - ${esc(p.profissao||"")}</option>`).join("")}
+   </select>
+   <textarea id="msgTexto" placeholder="Escreva a mensagem"></textarea>
+   <button class="verde" onclick="enviarMensagem()">Enviar mensagem</button>
+   <h2 style="margin-top:14px">Conversas ${naoLidas?`<span class="tag novo">${naoLidas} nova${naoLidas>1?"s":""}</span>`:""}</h2>
+   ${D.mensagens.length?D.mensagens.map(x=>{
+     const central=x.de==="central";
+     const dest=x.profissional_id?(x.profissional_nome||"Profissional"):"Todos";
+     return `<div class="item" style="border-left:4px solid ${central?"#0b5ed7":"#25d366"};padding-left:8px">
+       <b>${central?"📢 Central":"👷 "+esc(x.profissional_nome||"Profissional")}</b> ${central?`<small>para ${esc(dest)}</small>`:""} ${(!central&&!x.lida)?'<span class="tag novo">nova</span>':""}<br>
+       <small>${data(x.criado_em)}</small><br>
+       ${esc(x.texto)}
+       ${!central?`<div class="linha"><button class="cinza" onclick="responderProf('${x.profissional_id}')">Responder</button></div>`:""}
+     </div>`;
+   }).join(""):'<p class="msg">Nenhuma mensagem ainda.</p>'}`;
+  if(naoLidas) marcarLidas();
+}
+async function marcarLidas(){
+  const naoLidas=D.mensagens.filter(x=>x.de==="profissional"&&!x.lida);
+  if(!naoLidas.length) return;
+  const r=await sb.from("cs_mensagens").update({lida:true}).in("id",naoLidas.map(x=>x.id));
+  if(!r.error){ naoLidas.forEach(x=>x.lida=true); if(atual==="mensagens") render(); }
+}
+async function enviarMensagem(){
+  const sel=document.getElementById("msgDestino");
+  const t=(document.getElementById("msgTexto").value||"").trim();
+  if(!t){ alert("Escreva a mensagem"); return; }
+  const id=sel.value?Number(sel.value):null;
+  const p=id?D.profissionais.find(x=>Number(x.id)===id):null;
+  const r=await sb.from("cs_mensagens").insert({de:"central",profissional_id:id,profissional_nome:p?p.nome:"Todos",profissional_whatsapp:p?p.whatsapp:null,texto:t});
+  if(r.error){ alert("Não consegui enviar: "+r.error.message); return; }
+  alert(id?"Mensagem enviada para "+p.nome+"!":"Mensagem enviada para todos os profissionais!");
+  await carregar();
+}
+function responderProf(id){
+  const sel=document.getElementById("msgDestino");
+  if(!sel) return;
+  sel.value=String(id);
+  const ta=document.getElementById("msgTexto");
+  ta.focus(); ta.scrollIntoView({behavior:"smooth"});
 }
 
 function renderPix(){
