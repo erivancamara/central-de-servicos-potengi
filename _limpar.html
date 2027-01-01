@@ -1,0 +1,9 @@
+<!DOCTYPE html><html><body><pre id="o">...</pre>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+const sb=supabase.createClient("https://bxdhwbyiwzujctclywvo.supabase.co","eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImJ4ZGh3Ynlpd3p1amN0Y2x5d3ZvIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTc3OTQ2OTcsImV4cCI6MjExMzM3MDY5N30.wkNc4cQuCe3Glt0-zG_9Uyx4aMeU7OEbVHH3XXGXk1Y");
+(async()=>{
+ const r=await sb.from("cs_profissionais").delete().eq("nome","TESTE JOTA").select();
+ document.getElementById("o").textContent=JSON.stringify(r);
+})();
+</script></body></html>
