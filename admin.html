@@ -33,6 +33,7 @@ button.cinza{background:#666}
 .aprovado,.concluido{background:#d4edda;color:#155724}
 .recusado,.cancelado{background:#f8d7da;color:#721c24}
 .andamento{background:#d1ecf1;color:#0c5460}
+.orcado{background:#e2d9f3;color:#3d2a6b}
 a.zap{color:#25d366;font-weight:bold;text-decoration:none}
 .msg{text-align:center;color:#666;padding:10px}
 </style>
@@ -72,8 +73,8 @@ let sb=null;
 try{ if(window.supabase&&window.supabase.createClient){ sb=window.supabase.createClient(SUPA_URL,SUPA_KEY); } }catch(e){}
 let D={pedidos:[],profissionais:[],clientes:[],avaliacoes:[]};
 let atual="pedidos";
-const STATUS_PED=["novo","andamento","aprovado","concluido","cancelado"];
-const STATUS_LABEL={novo:"Novo",andamento:"Em andamento",aprovado:"Aprovado pelo cliente",concluido:"Concluído",cancelado:"Cancelado"};
+const STATUS_PED=["novo","andamento","orcado","aprovado","concluido","cancelado"];
+const STATUS_LABEL={novo:"Novo",andamento:"Em andamento",orcado:"Orçamento enviado",aprovado:"Aprovado pelo cliente",concluido:"Concluído",cancelado:"Cancelado"};
 let filtroPed="todos";
 let Dprof=[];
 let chavePix="";
@@ -128,7 +129,7 @@ function renderPedidos(){
   const filtros=[["todos","Todos"],["abertos","Em andamento"],["aprovado","Aprovados"],["concluido","Concluídos"],["cancelado","Cancelados"]];
   const chips=`<div class="linha" style="flex-wrap:wrap">${filtros.map(([k,l])=>`<button class="${filtroPed===k?"":"cinza"}" style="flex:1;min-width:90px;font-size:12px;padding:8px 4px" onclick="filtroPed='${k}';render()">${l}</button>`).join("")}</div>`;
   let lista=D.pedidos;
-  if(filtroPed==="abertos") lista=D.pedidos.filter(x=>x.status==="novo"||x.status==="andamento");
+  if(filtroPed==="abertos") lista=D.pedidos.filter(x=>x.status==="novo"||x.status==="andamento"||x.status==="orcado");
   else if(filtroPed!=="todos") lista=D.pedidos.filter(x=>x.status===filtroPed);
   if(!lista.length){ conteudo.innerHTML=chips+'<p class="msg">Nenhum pedido nesta lista.</p>'; return; }
   conteudo.innerHTML=chips+lista.map(x=>`<div class="item">
@@ -139,6 +140,9 @@ function renderPedidos(){
     <a class="zap" href="${wa(x.cliente_whatsapp)}" target="_blank">WhatsApp: ${esc(x.cliente_whatsapp)}</a><br>
     ${x.descricao?esc(x.descricao)+"<br>":""}
     Valor: <b>${x.valor?money(x.valor):"a combinar"}</b>${x.valor?` (central ${money(x.valor*0.2)} | profissional ${money(x.valor*0.8)})`:""}<br>
+    <label>Valor do orçamento (R$)</label>
+    <input id="valor_${x.id}" type="number" value="${x.valor||""}" placeholder="Ex: 150">
+    <button class="verde" onclick="salvarValor('${x.id}')">Salvar valor e avisar o cliente</button>
     <select onchange="mudarStatus('${x.id}',this.value)">
       ${STATUS_PED.map(s=>`<option value="${s}" ${x.status===s?"selected":""}>${STATUS_LABEL[s]}</option>`).join("")}
     </select>
@@ -229,7 +233,7 @@ async function apagarProf(id){
 function renderFinanceiro(){
   const concl=D.pedidos.filter(x=>x.status==="concluido");
   const aprov=D.pedidos.filter(x=>x.status==="aprovado");
-  const abertos=D.pedidos.filter(x=>x.status==="novo"||x.status==="andamento");
+  const abertos=D.pedidos.filter(x=>x.status==="novo"||x.status==="andamento"||x.status==="orcado");
   const total=concl.reduce((s,x)=>s+(Number(x.valor)||0),0);
   const totalAprov=aprov.reduce((s,x)=>s+(Number(x.valor)||0),0);
   const emAberto=abertos.reduce((s,x)=>s+(Number(x.valor)||0),0);
@@ -273,6 +277,16 @@ async function salvarChavePix(){
   await carregar();
 }
 
+async function salvarValor(id){
+  const el=document.getElementById("valor_"+id);
+  const v=parseFloat(el.value);
+  if(!(v>0)){ alert("Digite o valor do orçamento"); return; }
+  const r=await sb.from("cs_pedidos").update({valor:v,status:"orcado"}).eq("id",id);
+  if(r.error){ alert("Não consegui salvar: "+r.error.message); return; }
+  const x=D.pedidos.find(p=>p.id===id); if(x){ x.valor=v; x.status="orcado"; }
+  alert("Valor salvo! O cliente já vê o orçamento no app.");
+  pintarResumo(); render();
+}
 async function mudarStatus(id,status){
   const r=await sb.from("cs_pedidos").update({status:status}).eq("id",id);
   if(r.error){ alert("Não consegui salvar: "+r.error.message); return; }
