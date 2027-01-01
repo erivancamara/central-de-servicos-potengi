@@ -43,6 +43,8 @@ button.azul{background:#0b5ed7;color:#fff;border:0;font-weight:bold}
 <input id="enderecoCliente" placeholder="Endereço completo">
 <input id="cidadeCliente" placeholder="Cidade">
 <input id="whatsCliente" placeholder="WhatsApp com DDD">
+<label>Crie uma senha de acesso (mínimo 4 caracteres)</label>
+<input id="senhaCliente" type="password" placeholder="Sua senha">
 <button class="enviar" onclick="cadastrarCliente()">Enviar cadastro pra central</button>
 </div>
 
@@ -58,9 +60,10 @@ button.azul{background:#0b5ed7;color:#fff;border:0;font-weight:bold}
 
 <div class="card" id="meuspedidos">
 <h2>📨 Meus pedidos</h2>
-<div class="aviso">Veja aqui o valor que a central definiu para o seu serviço.</div>
+<div class="aviso">Entre com seu WhatsApp e sua senha para ver o valor que a central definiu para o seu serviço.</div>
 <input id="whatsConsulta" placeholder="Seu WhatsApp com DDD">
-<button class="azul" onclick="verMeusPedidos()">Ver meus pedidos</button>
+<input id="senhaConsulta" type="password" placeholder="Sua senha">
+<button class="azul" onclick="verMeusPedidos()">Entrar e ver meus pedidos</button>
 <div id="listaMeusPedidos"></div>
 </div>
 
@@ -152,11 +155,21 @@ function escolherIdx(i){servico.value=profissoes[i];pedido.scrollIntoView({behav
 function escolher(p){servico.value=p;pedido.scrollIntoView({behavior:"smooth"})}
 function verFoto(input,id){let img=document.getElementById(id);img.src=URL.createObjectURL(input.files[0]);img.style.display="block"}
 function zap(t){location.href=(`https://wa.me/${MEU_WHATS}?text=${encodeURIComponent(t)}`)}
+function hashSenha(s){
+ let h1=0x811c9dc5, h2=0x1000193;
+ for(let i=0;i<s.length;i++){
+  h1=((h1^s.charCodeAt(i))*16777619)>>>0;
+  h2=((h2+s.charCodeAt(i)*(i+7))*2654435761)>>>0;
+ }
+ return "h"+h1.toString(16)+h2.toString(16);
+}
 async function cadastrarCliente(){
  if(!nomeCliente.value||!enderecoCliente.value||!whatsCliente.value){alert("Preencha nome, endereço e WhatsApp");return}
- const ok=await salvar("cs_clientes",{nome:nomeCliente.value.trim(),endereco:enderecoCliente.value.trim(),cidade:cidadeCliente.value.trim(),whatsapp:whatsCliente.value.trim()});
+ if((senhaCliente.value||"").length<4){alert("Crie uma senha com pelo menos 4 caracteres");return}
+ const h=hashSenha(senhaCliente.value);
+ const ok=await salvar("cs_clientes",{nome:nomeCliente.value.trim(),endereco:enderecoCliente.value.trim(),cidade:cidadeCliente.value.trim(),whatsapp:whatsCliente.value.trim(),senha:h});
  if(!ok){alert("Não consegui enviar o cadastro agora. Confira a internet e tente de novo.");return}
- alert("Cadastro enviado! A central vai analisar.");
+ alert("Cadastro enviado! Guarde sua senha: é com ela que você entra em Meus pedidos.");
  zap(`CADASTRO DE CLIENTE\nNome: ${nomeCliente.value}\nEndereço: ${enderecoCliente.value}\nCidade: ${cidadeCliente.value}\nWhatsApp: ${whatsCliente.value}\nVou enviar minha foto aqui na conversa.`);
 }
 function calcular(){
@@ -282,17 +295,28 @@ const STATUS_CLI={novo:"Aguardando avaliação da central",andamento:"Em avalia�
 function soDigitos(t){return String(t||"").replace(/\D/g,"")}
 async function verMeusPedidos(){
  const box=document.getElementById("listaMeusPedidos");
- let w=soDigitos(document.getElementById("whatsConsulta").value);
- if(!w) w=soDigitos(document.getElementById("whatsCliente").value);
+ const w=soDigitos(document.getElementById("whatsConsulta").value);
+ const s=document.getElementById("senhaConsulta").value||"";
  if(!w){ alert("Digite seu WhatsApp com DDD"); return; }
+ if(!s){ alert("Digite sua senha"); return; }
  box.innerHTML='<p class="msg">Carregando...</p>';
  if(!sb){ box.innerHTML='<p class="msg">Não consegui conectar agora. Tente de novo.</p>'; return; }
  try{
+  const rc=await sb.from("cs_clientes").select("nome,endereco,cidade,whatsapp,senha").order("criado_em",{ascending:false});
+  if(rc.error){ box.innerHTML='<p class="msg">Não consegui entrar agora. Tente de novo.</p>'; return; }
+  const cli=(rc.data||[]).find(x=>{ const d=soDigitos(x.whatsapp); return d===w || d.endsWith(w) || w.endsWith(d); });
+  if(!cli){ box.innerHTML='<p class="msg">Nenhum cadastro com este WhatsApp. Faça seu cadastro na aba Cliente.</p>'; return; }
+  if(!cli.senha){ box.innerHTML='<p class="msg">Este cadastro ainda não tem senha. Fale com a central no WhatsApp para criar sua senha.</p>'; return; }
+  if(hashSenha(s)!==cli.senha){ box.innerHTML='<p class="msg">Senha incorreta. Tente de novo.</p>'; return; }
+  document.getElementById("nomeCliente").value=cli.nome||"";
+  document.getElementById("enderecoCliente").value=cli.endereco||"";
+  document.getElementById("cidadeCliente").value=cli.cidade||"";
+  document.getElementById("whatsCliente").value=cli.whatsapp||"";
   const r=await sb.from("cs_pedidos").select("id,servico,descricao,valor,status,criado_em,cliente_whatsapp").order("criado_em",{ascending:false});
   if(r.error){ box.innerHTML='<p class="msg">Não consegui buscar seus pedidos agora.</p>'; return; }
   const meus=(r.data||[]).filter(x=>{ const d=soDigitos(x.cliente_whatsapp); return d===w || d.endsWith(w) || w.endsWith(d); });
   if(!meus.length){ box.innerHTML='<p class="msg">Nenhum pedido encontrado para este WhatsApp.</p>'; return; }
-  box.innerHTML=meus.map(x=>{
+  box.innerHTML='<p class="msg">Olá, '+String(cli.nome||"").split(" ")[0]+'! Seus pedidos:</p>'+meus.map(x=>{
    const v=Number(x.valor)||0;
    const d=new Date(x.criado_em);
    const dt=d.toLocaleDateString("pt-BR")+" "+d.toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"});
