@@ -142,7 +142,7 @@ function renderPedidos(){
     ${esc(x.cliente_endereco)} - ${esc(x.cliente_cidade)}<br>
     <a class="zap" href="${wa(x.cliente_whatsapp)}" target="_blank">WhatsApp: ${esc(x.cliente_whatsapp)}</a><br>
     ${x.descricao?esc(x.descricao)+"<br>":""}
-    Valor: <b>${x.valor?money(x.valor):"a combinar"}</b>${x.valor?` (central ${money(x.valor*0.2)} | profissional ${money(x.valor*0.8)})`:""}<br>
+    Valor: <b>${x.valor?money(x.valor):"a combinar"}</b>${x.atestado_em?`<br><b>✅ Serviço atestado pelo cliente em ${data(x.atestado_em)}</b>${x.autorizado_em?` - pagamento ao profissional autorizado em ${data(x.autorizado_em)}`:""}`:`<br><span style="color:#d93025">Serviço ainda não atestado pelo cliente</span>`}${x.valor?` (central ${money(x.valor*0.2)} | profissional ${money(x.valor*0.8)})`:""}<br>
     <label>Valor do orçamento (R$)</label>
     <input id="valor_${x.id}" type="number" value="${x.valor||""}" placeholder="Ex: 150">
     <button class="verde" onclick="salvarValor('${x.id}')">Salvar valor e avisar o cliente</button>
