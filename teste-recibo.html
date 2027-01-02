@@ -8,16 +8,18 @@ const sb=supabase.createClient("https://bxdhwbyiwzujctclywvo.supabase.co","eyJhb
  out.push("insert pedido: "+(ins.error?ins.error.message:"ok"));
  const id=ins.data&&ins.data[0]&&ins.data[0].id;
  if(id){
-  const up=await sb.from("cs_pedidos").update({status:"pago_cliente"}).eq("id",id).select();
-  out.push("update pago_cliente: "+(up.error?up.error.message:"ok "+(up.data&&up.data[0]&&up.data[0].status)));
-  const up2=await sb.from("cs_pedidos").update({status:"pago"}).eq("id",id).select();
-  out.push("update pago: "+(up2.error?up2.error.message:"ok "+(up2.data&&up2.data[0]&&up2.data[0].status)));
-  const m=await sb.from("cs_mensagens").insert({de:"recibo",profissional_id:id,profissional_nome:"TESTE",profissional_whatsapp:"84999999999",texto:JSON.stringify({tipo:"recibo",pedido_id:id,cliente:"TESTE",profissional:"Joao",servico:"TESTE RECIBO",valor:100,central:20,profissional_valor:80,pago_em:new Date().toISOString(),enviado_em:new Date().toISOString(),texto:"RECIBO TESTE"}),lida:true}).select();
+  const up=await sb.from("cs_pedidos").update({status:"pago"}).eq("id",id).select();
+  out.push("update pago: "+(up.error?up.error.message:"ok "+(up.data&&up.data[0]&&up.data[0].status)));
+  const reg={tipo:"recibo",pedido_id:id,cliente:"TESTE",profissional:"Joao",servico:"TESTE RECIBO",valor:100,central:20,profissional_valor:80,pago_em:new Date().toISOString(),enviado_em:new Date().toISOString(),texto:"RECIBO TESTE"};
+  const m=await sb.from("cs_mensagens").insert({de:"recibo",profissional_id:null,profissional_nome:"TESTE",profissional_whatsapp:"84999999999",texto:JSON.stringify(reg),lida:true}).select();
   out.push("insert recibo: "+(m.error?m.error.message:"ok id="+(m.data&&m.data[0]&&m.data[0].id)));
   if(m.data&&m.data[0]){
-   const upm=await sb.from("cs_mensagens").update({texto:JSON.stringify({tipo:"recibo",teste:true})}).eq("id",m.data[0].id).select();
+   const mid=m.data[0].id;
+   const rd=await sb.from("cs_mensagens").select("id,de,profissional_id,texto").eq("id",mid);
+   out.push("leitura: "+(rd.error?rd.error.message:"ok de="+(rd.data[0]&&rd.data[0].de)+" prof_id="+(rd.data[0]&&rd.data[0].profissional_id)+" json="+(rd.data[0]&&JSON.parse(rd.data[0].texto).pedido_id===id)));
+   const upm=await sb.from("cs_mensagens").update({texto:JSON.stringify(Object.assign({},reg,{enviado_em:new Date().toISOString()}))}).eq("id",mid).select();
    out.push("update recibo: "+(upm.error?upm.error.message:"ok"));
-   const delm=await sb.from("cs_mensagens").delete().eq("id",m.data[0].id);
+   const delm=await sb.from("cs_mensagens").delete().eq("id",mid);
    out.push("delete recibo: "+(delm.error?delm.error.message:"ok"));
   }
   const del=await sb.from("cs_pedidos").delete().eq("id",id);
