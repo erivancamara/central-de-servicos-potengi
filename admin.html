@@ -92,7 +92,7 @@ function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;",
 function money(v){return "R$ "+(Number(v)||0).toFixed(2).replace(".",",")}
 function data(iso){ if(!iso) return ""; const d=new Date(iso); return d.toLocaleDateString("pt-BR")+" "+d.toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"}); }
 function wa(tel){ let t=String(tel||"").replace(/\D/g,""); if(t.length<=11) t="55"+t; return "https://wa.me/"+t; }
-const _sbFrom=sb.from.bind(sb);sb.from=(t)=>{if(t!=="cs_profissionais")return _sbFrom(t);return{select:()=>({order:()=>sb.rpc("cs_admin_profissionais",{p_senha:ADMIN_PASS})}),update:(d)=>({eq:(c,v)=>sb.rpc("cs_admin_prof_status",{p_senha:ADMIN_PASS,p_id:v,p_status:d.status})}),delete:()=>({eq:(c,v)=>sb.rpc("cs_admin_prof_apagar",{p_senha:ADMIN_PASS,p_id:v})})};};function entrar(){
+const _sbFrom=sb.from.bind(sb);sb.from=(t)=>{if(t!=="cs_profissionais")return _sbFrom(t);return{select:()=>({order:()=>sb.rpc("cs_admin_profissionais",{p_senha:ADMIN_PASS})}),update:(d)=>({eq:(c,v)=>sb.rpc("cs_admin_prof_status",{p_senha:ADMIN_PASS,p_id:v,p_status:d.status})}),delete:()=>({eq:(c,v)=>sb.rpc("cs_admin_prof_apagar",{p_senha:ADMIN_PASS,p_id:v})}),insert:(d)=>_sbFrom("cs_profissionais").insert(d)};};function entrar(){
   if(senha.value===ADMIN_PASS){ sessionStorage.setItem("cs_admin","1"); abrir(); }
   else { gateMsg.textContent="Senha incorreta."; }
 }
@@ -172,8 +172,16 @@ function renderProfissionais(){
   const LAB={pendente:"Pendente",aprovado:"Aprovado",recusado:"Recusado"};
   let lista=D.profissionais;
   if(filtroProf!=="todos") lista=D.profissionais.filter(x=>x.status===filtroProf);
-  if(!lista.length){ conteudo.innerHTML=chips+'<p class="msg">Nenhum profissional nesta lista.</p>'; return; }
-  conteudo.innerHTML=chips+lista.map(x=>`<div class="item">
+  const formProf=`<div class="aviso"><b>➕ Cadastrar profissional pelo painel</b><br>
+    <input id="npNome" placeholder="Nome completo">
+    <input id="npProf" placeholder="Profissão (ex: Eletricista)">
+    <input id="npWhats" placeholder="WhatsApp com DDD">
+    <input id="npEnd" placeholder="Endereço">
+    <input id="npCid" placeholder="Cidade">
+    <input id="npComp" placeholder="Comprovação (opcional)">
+    <button class="verde" onclick="addProfManual()">Cadastrar já aprovado</button></div>`;
+  if(!lista.length){ conteudo.innerHTML=chips+formProf+'<p class="msg">Nenhum profissional nesta lista.</p>'; return; }
+  conteudo.innerHTML=chips+formProf+lista.map(x=>`<div class="item">
     <b>${esc(x.nome)}</b> <span class="tag ${esc(x.status)}">${esc(LAB[x.status]||x.status)}</span><br>
     <small>${data(x.criado_em)}</small><br>
     ${esc(x.profissao)} - ${esc(x.cidade)}<br>
@@ -219,6 +227,15 @@ function renderProfissoes(){
        <button class="vermelho" onclick="apagarProf('${x.id}')">Excluir</button>
      </div>
    </div>`).join("")||'<p class="msg">Nenhuma profissão cadastrada.</p>'}`;
+}
+async function addProfManual(){
+  const g=id=>(document.getElementById(id).value||"").trim();
+  const nome=g("npNome"), prof=g("npProf"), whats=g("npWhats"), end=g("npEnd"), cid=g("npCid"), comp=g("npComp");
+  if(!nome||!whats){ alert("Preencha pelo menos o nome e o WhatsApp"); return; }
+  const r=await sb.from("cs_profissionais").insert({nome:nome,profissao:prof,endereco:end,cidade:cid,whatsapp:whats,comprovacao:comp,status:"aprovado",termo_aceito:true,termo_aceito_em:new Date().toISOString(),termo_versao:"1"});
+  if(r.error){ alert("Não consegui cadastrar: "+r.error.message); return; }
+  alert("Profissional cadastrado e já aprovado!");
+  await carregar();
 }
 async function addProf(){
   const n=(document.getElementById("novaProf").value||"").trim();
