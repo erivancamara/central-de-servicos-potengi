@@ -31,11 +31,13 @@ button.cinza{background:#666}
 .linha button{flex:1;font-size:13px;padding:9px 4px}
 .tag{display:inline-block;padding:2px 8px;border-radius:10px;font-size:12px;font-weight:bold}
 .novo,.pendente{background:#fff3cd;color:#7a5b00}
-.aprovado,.concluido{background:#d4edda;color:#155724}
+.aprovado,.concluido,.pago{background:#d4edda;color:#155724}
+.pago_cliente{background:#d1ecf1;color:#0c5460}
 .recusado,.cancelado{background:#f8d7da;color:#721c24}
 .andamento{background:#d1ecf1;color:#0c5460}
 a.zap{color:#25d366;font-weight:bold;text-decoration:none}
 .msg{text-align:center;color:#666;padding:10px}
+.aviso{background:#fff8e1;border-radius:9px;padding:10px;font-size:13px;margin:6px 0}
 </style>
 </head>
 <body>
@@ -74,8 +76,8 @@ let sb=null;
 try{ if(window.supabase&&window.supabase.createClient){ sb=window.supabase.createClient(SUPA_URL,SUPA_KEY); } }catch(e){}
 let D={pedidos:[],profissionais:[],clientes:[],avaliacoes:[],mensagens:[]};
 let atual="pedidos";
-const STATUS_PED=["novo","andamento","orcado","aprovado","concluido","cancelado"];
-const STATUS_LABEL={novo:"Novo",andamento:"Em andamento",orcado:"Orçamento enviado",aprovado:"Aprovado pelo cliente",concluido:"Concluído",cancelado:"Cancelado"};
+const STATUS_PED=["novo","andamento","orcado","aprovado","pago_cliente","pago","concluido","cancelado"];
+const STATUS_LABEL={novo:"Novo",andamento:"Em andamento",orcado:"Orçamento enviado",aprovado:"Aprovado pelo cliente",pago_cliente:"Cliente informou pagamento",pago:"Pago (recibo enviado)",concluido:"Concluído",cancelado:"Cancelado"};
 let filtroPed="todos";
 let Dprof=[];
 let chavePix="";
@@ -149,6 +151,10 @@ function renderPedidos(){
     <select onchange="mudarStatus('${x.id}',this.value)">
       ${STATUS_PED.map(s=>`<option value="${s}" ${x.status===s?"selected":""}>${STATUS_LABEL[s]}</option>`).join("")}
     </select>
+    <label>Profissional que fez o serviço (vai no recibo)</label>
+    <input id="prof_${x.id}" placeholder="Nome do profissional" value="${esc(profDoPedido(x.id))}">
+    <button class="verde" onclick="confirmarPagamento('${x.id}')">✅ Confirmar pagamento e enviar recibo</button>
+    ${reciboDoPedido(x.id)?`<div class="aviso">🧾 Recibo enviado em ${data(reciboDoPedido(x.id).enviado_em)}</div>`:""}
     <div class="linha"><button class="vermelho" onclick="apagar('cs_pedidos','${x.id}')">Excluir</button></div>
   </div>`).join("");
 }
@@ -257,12 +263,18 @@ function renderFinanceiro(){
      <small>${data(x.criado_em)}</small><br>
      Valor: <b>${money(x.valor)}</b> | Central 20%: <b>${money((Number(x.valor)||0)*0.2)}</b> | Profissional 80%: <b>${money((Number(x.valor)||0)*0.8)}</b></div>`).join(""):'<p class="msg">Nenhum pedido concluído ainda.</p>'}
    ${Object.keys(meses).length?`<h2 style="margin-top:14px">Por mês (concluídos)</h2>`+Object.entries(meses).map(([k,v])=>`<div class="item">${esc(k)}: <b>${money(v)}</b> (central ${money(v*0.2)} | profissional ${money(v*0.8)})</div>`).join(""):""}
-   <p class="msg">A comissão de 20% é calculada sobre os pedidos com status Concluído.</p>`;
+   <p class="msg">A comissão de 20% é calculada sobre os pedidos com status Concluído.</p>
+   <h2 style="margin-top:14px">🧾 Recibos enviados</h2>
+   ${recibos().length?recibos().map(r=>`<div class="item"><b>${esc(r.cliente)}</b> - ${esc(r.servico)}<br>
+     <small>Enviado em ${data(r.enviado_em)}</small><br>
+     Pago: <b>${money(r.valor)}</b> | Central 20%: ${money(r.central)} | Profissional 80%: ${money(r.profissional_valor)}${r.profissional?` | Profissional: ${esc(r.profissional)}`:""}
+     <div class="linha"><button class="cinza" onclick="reenviarRecibo('${esc(r.pedido_id)}')">Reenviar recibo no WhatsApp</button></div></div>`).join(""):'<p class="msg">Nenhum recibo enviado ainda.</p>'}`;
 }
 
 function renderMensagens(){
   const profs=D.profissionais;
-  const naoLidas=D.mensagens.filter(x=>x.de==="profissional"&&!x.lida).length;
+  const msgs=D.mensagens.filter(x=>x.de!=="recibo");
+  const naoLidas=msgs.filter(x=>x.de==="profissional"&&!x.lida).length;
   conteudo.innerHTML=`<h2>📬 Mensagens aos profissionais</h2>
    <p class="msg">A central manda avisos para todos os profissionais ou para um em particular. O profissional vê e responde no app.</p>
    <label>Enviar para</label>
@@ -273,7 +285,7 @@ function renderMensagens(){
    <textarea id="msgTexto" placeholder="Escreva a mensagem"></textarea>
    <button class="verde" onclick="enviarMensagem()">Enviar mensagem</button>
    <h2 style="margin-top:14px">Conversas ${naoLidas?`<span class="tag novo">${naoLidas} nova${naoLidas>1?"s":""}</span>`:""}</h2>
-   ${D.mensagens.length?D.mensagens.map(x=>{
+   ${msgs.length?msgs.map(x=>{
      const central=x.de==="central";
      const dest=x.profissional_id?(x.profissional_nome||"Profissional"):"Todos";
      return `<div class="item" style="border-left:4px solid ${central?"#0b5ed7":"#25d366"};padding-left:8px">
@@ -330,6 +342,57 @@ async function salvarChavePix(){
   await carregar();
 }
 
+function recibos(){ return D.mensagens.filter(x=>x.de==="recibo").map(x=>{ try{ const j=JSON.parse(x.texto); j._msg=x.id; return j; }catch(e){ return null; } }).filter(Boolean); }
+function reciboDoPedido(id){ return recibos().find(r=>r.pedido_id===id)||null; }
+function profDoPedido(id){ const r=reciboDoPedido(id); return r&&r.profissional?r.profissional:""; }
+function reciboTexto(x,profNome,quando){
+ const v=Number(x.valor)||0;
+ const d=quando?new Date(quando):new Date();
+ const dt=d.toLocaleDateString("pt-BR")+" "+d.toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"});
+ return "🧾 RECIBO DE PAGAMENTO\nCENTRAL DE SERVIÇOS POTENGI\n\n"+
+  "Cliente: "+(x.cliente_nome||"")+"\n"+
+  "Serviço: "+(x.servico||"")+"\n"+
+  "Profissional: "+(profNome||"(não informado)")+"\n"+
+  "Valor pago: "+money(v)+"\n"+
+  "Comissão da central (20%): "+money(v*0.2)+"\n"+
+  "Repasse ao profissional (80%): "+money(v*0.8)+"\n"+
+  "Data do pagamento: "+dt+"\n\n"+
+  "Pagamento recebido pela Central de Serviços Potengi. Obrigado!";
+}
+async function confirmarPagamento(id){
+ const x=D.pedidos.find(p=>p.id===id); if(!x) return;
+ const v=Number(x.valor)||0;
+ if(!(v>0)){ alert("Defina o valor do orçamento antes de confirmar o pagamento."); return; }
+ const inp=document.getElementById("prof_"+id);
+ const profNome=(inp?inp.value:"").trim();
+ if(!confirm("Confirmar o pagamento de "+money(v)+" de "+(x.cliente_nome||"cliente")+" e enviar o recibo pelo WhatsApp?")) return;
+ const agora=new Date().toISOString();
+ const texto=reciboTexto(x,profNome,agora);
+ const r=await sb.from("cs_pedidos").update({status:"pago"}).eq("id",id);
+ if(r.error){ alert("Não consegui salvar: "+r.error.message); return; }
+ const reg={tipo:"recibo",pedido_id:x.id,cliente:x.cliente_nome||"",profissional:profNome,servico:x.servico||"",valor:v,central:Number((v*0.2).toFixed(2)),profissional_valor:Number((v*0.8).toFixed(2)),pago_em:agora,enviado_em:agora,texto:texto};
+ const r2=await sb.from("cs_mensagens").insert({de:"recibo",profissional_id:x.id,profissional_nome:x.cliente_nome||"",profissional_whatsapp:x.cliente_whatsapp||"",texto:JSON.stringify(reg),lida:true});
+ if(r2.error){ alert("Pagamento confirmado, mas não consegui registrar o recibo: "+r2.error.message); }
+ x.status="pago";
+ const link=wa(x.cliente_whatsapp)+"?text="+encodeURIComponent(texto);
+ const w=window.open(link,"_blank");
+ if(!w) location.href=link;
+ alert("Pagamento confirmado! O recibo abriu no WhatsApp do cliente. Toque em enviar.");
+ await carregar();
+}
+async function reenviarRecibo(pedidoId){
+ const r=reciboDoPedido(pedidoId); if(!r){ alert("Recibo não encontrado."); return; }
+ const x=D.pedidos.find(p=>p.id===pedidoId);
+ const tel=(x&&x.cliente_whatsapp)||"";
+ if(!tel){ alert("Cliente sem WhatsApp cadastrado."); return; }
+ const agora=new Date().toISOString();
+ const texto=reciboTexto({cliente_nome:r.cliente,servico:r.servico,valor:r.valor},r.profissional,r.pago_em||agora);
+ r.enviado_em=agora; r.texto=texto;
+ const up=await sb.from("cs_mensagens").update({texto:JSON.stringify(r)}).eq("id",r._msg);
+ if(up.error){ alert("Não consegui registrar o reenvio: "+up.error.message); }
+ const link=wa(tel)+"?text="+encodeURIComponent(texto);
+ const w=window.open(link,"_blank"); if(!w) location.href=link;
+}
 async function salvarValor(id){
   const el=document.getElementById("valor_"+id);
   const v=parseFloat(el.value);
