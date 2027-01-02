@@ -371,7 +371,7 @@ async function confirmarPagamento(id){
  const r=await sb.from("cs_pedidos").update({status:"pago"}).eq("id",id);
  if(r.error){ alert("Não consegui salvar: "+r.error.message); return; }
  const reg={tipo:"recibo",pedido_id:x.id,cliente:x.cliente_nome||"",profissional:profNome,servico:x.servico||"",valor:v,central:Number((v*0.2).toFixed(2)),profissional_valor:Number((v*0.8).toFixed(2)),pago_em:agora,enviado_em:agora,texto:texto};
- const r2=await sb.from("cs_mensagens").insert({de:"recibo",profissional_id:x.id,profissional_nome:x.cliente_nome||"",profissional_whatsapp:x.cliente_whatsapp||"",texto:JSON.stringify(reg),lida:true});
+ const r2=await sb.from("cs_mensagens").insert({de:"recibo",profissional_id:null,profissional_nome:x.cliente_nome||"",profissional_whatsapp:x.cliente_whatsapp||"",texto:JSON.stringify(reg),lida:true});
  if(r2.error){ alert("Pagamento confirmado, mas não consegui registrar o recibo: "+r2.error.message); }
  x.status="pago";
  const link=wa(x.cliente_whatsapp)+"?text="+encodeURIComponent(texto);
