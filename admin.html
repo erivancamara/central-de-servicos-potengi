@@ -38,9 +38,16 @@ button.cinza{background:#666}
 a.zap{color:#25d366;font-weight:bold;text-decoration:none}
 .msg{text-align:center;color:#666;padding:10px}
 .aviso{background:#fff8e1;border-radius:9px;padding:10px;font-size:13px;margin:6px 0}
+#alertaBar{display:none;position:sticky;top:0;z-index:99;background:#d93025;color:#fff;padding:10px 12px;font-weight:bold;text-align:center;box-shadow:0 2px 8px #0004}
+#alertaBar.on{display:block;animation:pisca 1s infinite}
+@keyframes pisca{50%{background:#ff6d00}}
+#alertaBar small{font-weight:normal}
+#alertaBar .linha{margin-top:6px}
+#alertaBar button{background:#fff;color:#d93025;font-size:13px;padding:8px 6px}
 </style>
 </head>
 <body>
+<div id="alertaBar"><span id="alertaTxt"></span><div class="linha"><button onclick="verNovidades()">Ver novidades</button><button onclick="limparAlerta()">OK, já vi</button></div></div>
 <header><h1>Painel Administrativo</h1><p>Central de Serviços Potengi</p></header>
 <main>
 <div class="card" id="gate">
@@ -90,10 +97,10 @@ const _sbFrom=sb.from.bind(sb);sb.from=(t)=>{if(t!=="cs_profissionais")return _s
   else { gateMsg.textContent="Senha incorreta."; }
 }
 function sair(){ sessionStorage.removeItem("cs_admin"); location.reload(); }
-function abrir(){ gate.style.display="none"; painel.style.display="block"; carregar(); }
-async function carregar(){
+function abrir(){ gate.style.display="none"; painel.style.display="block"; prepararSom(); carregar().then(()=>iniciarNotificacoes()); }
+async function carregar(silencioso){
   if(!sb){ conteudo.innerHTML='<p class="msg">Não consegui conectar ao banco agora. Tente de novo.</p>'; return; }
-  conteudo.innerHTML='<p class="msg">Carregando...</p>';
+  if(!silencioso) conteudo.innerHTML='<p class="msg">Carregando...</p>';
   const [p,pr,c,a,pf,mg]=await Promise.all([
     sb.from("cs_pedidos").select("*").order("criado_em",{ascending:false}),
     sb.from("cs_profissionais").select("*").order("criado_em",{ascending:false}),
@@ -422,6 +429,110 @@ async function apagar(tabela,id){
   D[tabela.replace("cs_","")]=D[tabela.replace("cs_","")].filter(x=>x.id!==id);
   pintarResumo(); render();
 }
+// ===== Avisos de atividade dos clientes =====
+let audioCtx=null;
+let vistos=null;
+let novosTotal=0;
+let novosItens=[];
+let timerNotif=null;
+const tituloOriginal=document.title;
+function prepararSom(){
+  try{
+    if(!audioCtx){ const AC=window.AudioContext||window.webkitAudioContext; if(AC) audioCtx=new AC(); }
+    if(audioCtx&&audioCtx.state==="suspended") audioCtx.resume();
+  }catch(e){}
+}
+function tocarSom(){
+  try{
+    prepararSom();
+    if(!audioCtx) return;
+    const t0=audioCtx.currentTime;
+    [0,0.22,0.44].forEach((at,i)=>{
+      const o=audioCtx.createOscillator(), g=audioCtx.createGain();
+      o.type="sine"; o.frequency.value=i===2?1046:880;
+      g.gain.setValueAtTime(0.0001,t0+at);
+      g.gain.exponentialRampToValueAtTime(0.35,t0+at+0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001,t0+at+0.18);
+      o.connect(g); g.connect(audioCtx.destination);
+      o.start(t0+at); o.stop(t0+at+0.2);
+    });
+  }catch(e){}
+}
+function baseVistos(){
+  const ped=new Set(), msg=new Set(), ava=new Set(), status=new Map(), atest=new Map();
+  D.pedidos.forEach(x=>{ ped.add(x.id); status.set(x.id,x.status); atest.set(x.id,x.atestado_em||null); });
+  D.mensagens.forEach(x=>msg.add(x.id));
+  D.avaliacoes.forEach(x=>ava.add(x.id));
+  return {ped,msg,ava,status,atest};
+}
+function iniciarNotificacoes(){
+  vistos=baseVistos();
+  if(timerNotif) clearInterval(timerNotif);
+  timerNotif=setInterval(checarNovidades,15000);
+}
+async function checarNovidades(){
+  if(!sb||!vistos||sessionStorage.getItem("cs_admin")!=="1") return;
+  const [p,mg,a]=await Promise.all([
+    sb.from("cs_pedidos").select("id,status,criado_em,cliente_nome,servico,atestado_em"),
+    sb.from("cs_mensagens").select("id,de,lida,criado_em,profissional_nome,texto"),
+    sb.from("cs_avaliacoes").select("id,criado_em,profissional,nota")
+  ]);
+  if(p.error||mg.error||a.error) return;
+  const eventos=[];
+  (p.data||[]).forEach(x=>{
+    if(!vistos.ped.has(x.id)){
+      vistos.ped.add(x.id);
+      eventos.push({tipo:"pedido",texto:"Pedido novo: "+(x.servico||"")+" - "+(x.cliente_nome||"")});
+    } else {
+      const ant=vistos.status.get(x.id);
+      if(ant!==x.status && x.status==="pago_cliente") eventos.push({tipo:"pagamento",texto:"Cliente informou pagamento: "+(x.cliente_nome||"")+" - "+(x.servico||"")});
+      if(vistos.atest.get(x.id)!==(x.atestado_em||null) && x.atestado_em) eventos.push({tipo:"atestado",texto:"Cliente atestou o serviço: "+(x.cliente_nome||"")+" - "+(x.servico||"")});
+    }
+    vistos.status.set(x.id,x.status);
+    vistos.atest.set(x.id,x.atestado_em||null);
+  });
+  (mg.data||[]).forEach(x=>{
+    if(!vistos.msg.has(x.id)){
+      vistos.msg.add(x.id);
+      if(x.de==="profissional"&&!x.lida) eventos.push({tipo:"mensagem",texto:"Mensagem nova de "+(x.profissional_nome||"profissional")+": "+String(x.texto||"").slice(0,60)});
+    }
+  });
+  (a.data||[]).forEach(x=>{
+    if(!vistos.ava.has(x.id)){
+      vistos.ava.add(x.id);
+      eventos.push({tipo:"avaliacao",texto:"Avaliação nova: "+(x.profissional||"")+" - "+"⭐".repeat(Number(x.nota)||0)});
+    }
+  });
+  if(!eventos.length) return;
+  novosTotal+=eventos.length;
+  eventos.forEach(e=>novosItens.push(e));
+  mostrarAlerta();
+  tocarSom();
+  const foco=document.activeElement;
+  const editando=foco&&(foco.tagName==="INPUT"||foco.tagName==="TEXTAREA"||foco.tagName==="SELECT");
+  if(!editando) await carregar(true);
+}
+function mostrarAlerta(){
+  const ult=novosItens[novosItens.length-1];
+  alertaTxt.innerHTML="🔔 "+novosTotal+" novidade"+(novosTotal>1?"s":"")+" no painel<br><small>"+esc(ult.texto)+"</small>";
+  alertaBar.classList.add("on");
+  document.title="("+novosTotal+") "+tituloOriginal;
+}
+function verNovidades(){
+  const t=novosItens.length?novosItens[novosItens.length-1].tipo:"pedido";
+  if(t==="mensagem") aba("mensagens");
+  else if(t==="avaliacao") aba("avaliacoes");
+  else aba("pedidos");
+  limparAlerta();
+  window.scrollTo({top:0,behavior:"smooth"});
+}
+function limparAlerta(){
+  novosTotal=0; novosItens=[];
+  alertaBar.classList.remove("on");
+  document.title=tituloOriginal;
+}
+document.addEventListener("click",prepararSom);
+document.addEventListener("visibilitychange",()=>{ if(!document.hidden) checarNovidades(); });
 if(sessionStorage.getItem("cs_admin")==="1") abrir();
 </script>
 </body>
